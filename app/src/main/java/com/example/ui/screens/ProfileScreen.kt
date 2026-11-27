@@ -34,7 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.data.UserProfile
+import com.example.data.FirestoreUser
 import com.example.ui.components.CopyableFieldRow
 import com.example.ui.components.StatusBadge
 import com.example.ui.components.TigerLogoAvatar
@@ -53,7 +53,7 @@ import com.example.ui.theme.WarmAmberContainer
 
 @Composable
 fun ProfileScreen(
-    user: UserProfile,
+    user: FirestoreUser,
     isAdmin: Boolean,
     hasNotificationPermission: Boolean,
     onRequestNotificationPermission: () -> Unit,

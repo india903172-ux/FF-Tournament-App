@@ -59,12 +59,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.FirestorePaymentConfig
+import com.example.data.FirestoreUser
 import com.example.data.TournamentCategory
 import com.example.data.TournamentStatus
 import com.example.data.TournamentUiModel
-import com.example.data.UserEntity
 import com.example.ui.components.CoinBalancePill
 import com.example.ui.components.CopyableFieldRow
+import com.example.ui.components.QrCodeCard
 import com.example.ui.components.StatusBadge
 import com.example.ui.components.TigerLogoAvatar
 import com.example.ui.theme.BurntOrangeContainer
@@ -87,15 +89,13 @@ import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.ui.text.input.KeyboardType
-import com.example.data.OwnerConfigEntity
-import com.example.ui.components.QrCodeCard
 
 @Composable
 fun HomeScreen(
-    user: UserEntity,
+    user: FirestoreUser,
     tournaments: List<TournamentUiModel>,
     unreadNotificationsCount: Int,
-    ownerConfig: OwnerConfigEntity? = null,
+    ownerConfig: FirestorePaymentConfig? = null,
     onOpenWallet: () -> Unit,
     onOpenMyMatches: () -> Unit,
     onJoinTournament: (String) -> Unit,
@@ -104,8 +104,9 @@ fun HomeScreen(
     var selectedCategory by remember { mutableStateOf(TournamentCategory.BATTLE_ROYALE) }
     var pendingJoinModel by remember { mutableStateOf<TournamentUiModel?>(null) }
 
+    val globalJoiningEnabled = ownerConfig?.globalJoiningEnabled ?: true
     val filtered = remember(tournaments, selectedCategory) {
-        tournaments.filter { it.tournament.category == selectedCategory }
+        tournaments.filter { it.tournament.categoryEnum == selectedCategory }
     }
 
     Box(
@@ -192,6 +193,7 @@ fun HomeScreen(
             items(filtered, key = { it.tournament.id }) { item ->
                 TournamentMatchCard(
                     model = item,
+                    globalJoiningEnabled = globalJoiningEnabled,
                     onJoinClick = { pendingJoinModel = item }
                 )
             }
@@ -204,17 +206,17 @@ fun HomeScreen(
 
     pendingJoinModel?.let { model ->
         val t = model.tournament
-        val needsCoins = user.walletCoins < t.entryCoins
+        val needsCoins = user.walletCoinsInt < t.entryCoinsInt
         var showQrPayment by remember(t.id, needsCoins) { mutableStateOf(needsCoins) }
         var utrInput by remember(t.id) { mutableStateOf("") }
         var addAmountText by remember(t.id) {
-            mutableStateOf((t.entryCoins - user.walletCoins).coerceAtLeast(10).toString())
+            mutableStateOf((t.entryCoinsInt - user.walletCoinsInt).coerceAtLeast(10).toString())
         }
         val upiId = ownerConfig?.upiId ?: "ffarena.owner@okaxis"
         val merchantName = ownerConfig?.merchantName ?: "Free Fire Tournament"
         val qrSeed = ownerConfig?.qrSeed ?: "TIGER-ARENA-QR-001"
-        val qrImagePath = ownerConfig?.qrImagePath.orEmpty()
-        val amountForQr = (addAmountText.toIntOrNull() ?: t.entryCoins).coerceAtLeast(10)
+        val qrImageBase64 = ownerConfig?.qrImageBase64.orEmpty()
+        val amountForQr = (addAmountText.toIntOrNull() ?: t.entryCoinsInt).coerceAtLeast(10)
         val qrPayload = "upi://pay?pa=$upiId&pn=$merchantName&am=$amountForQr&cu=INR&tn=$qrSeed"
 
         AlertDialog(
@@ -233,13 +235,13 @@ fun HomeScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = "${t.category.displayName} • ${t.title}",
+                        text = "${t.categoryEnum.displayName} • ${t.title} (${t.mapName})",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = FlameAmber
                     )
                     Text(
-                        text = "Entry Fee: ${t.entryCoins} Coins (₹${t.entryCoins})  •  Available: ${user.walletCoins} Coins",
+                        text = "Entry Fee: ${t.entryCoinsInt} Coins (₹${t.entryCoinsInt})  •  Available: ${user.walletCoinsInt} Coins",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextPrimary
                     )
@@ -294,8 +296,8 @@ fun HomeScreen(
                             if (showQrPayment) {
                                 QrCodeCard(
                                     payload = qrPayload,
-                                    subtitle = if (qrImagePath.isNotBlank()) "SCAN OWNER QR • $merchantName" else "UPI QR • $qrSeed",
-                                    qrImagePath = qrImagePath,
+                                    subtitle = if (qrImageBase64.isNotBlank()) "SCAN OWNER QR • $merchantName" else "UPI QR • $qrSeed",
+                                    qrImageBase64 = qrImageBase64,
                                     qrSize = 148.dp
                                 )
                                 CopyableFieldRow(
@@ -305,7 +307,7 @@ fun HomeScreen(
                                 )
                                 if (needsCoins) {
                                     Text(
-                                        text = "You need ${t.entryCoins - user.walletCoins} more Coins. Pay via QR/UPI (min 10 Coins) and submit UTR below:",
+                                        text = "You need ${t.entryCoinsInt - user.walletCoinsInt} more Coins. Pay via QR/UPI (min 10 Coins) and submit UTR below:",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = FlameAmber
                                     )
@@ -373,7 +375,7 @@ fun HomeScreen(
                     ),
                     modifier = Modifier.testTag("confirm_join_button")
                 ) {
-                    Text("Pay ${t.entryCoins} Coins & Join", fontWeight = FontWeight.Bold)
+                    Text("Pay ${t.entryCoinsInt} Coins & Join", fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -387,7 +389,7 @@ fun HomeScreen(
 
 @Composable
 private fun TopArenaHeader(
-    user: UserEntity,
+    user: FirestoreUser,
     unreadNotificationsCount: Int,
     onOpenWallet: () -> Unit,
     onOpenNotifications: () -> Unit
@@ -447,7 +449,7 @@ private fun TopArenaHeader(
             }
             Spacer(modifier = Modifier.width(4.dp))
             CoinBalancePill(
-                coins = user.walletCoins,
+                coins = user.walletCoinsInt,
                 onClick = onOpenWallet
             )
         }
@@ -513,11 +515,13 @@ private fun HeroArenaBanner() {
 @Composable
 fun TournamentMatchCard(
     model: TournamentUiModel,
+    globalJoiningEnabled: Boolean = true,
     onJoinClick: () -> Unit
 ) {
     val t = model.tournament
-    val isFull = model.joinedCount >= t.maxPlayers
-    val progress = (model.joinedCount.toFloat() / t.maxPlayers.toFloat()).coerceIn(0f, 1f)
+    val isFull = model.joinedCount >= t.maxPlayersInt
+    val joiningPaused = !globalJoiningEnabled || !t.joiningEnabled
+    val progress = (model.joinedCount.toFloat() / t.maxPlayersInt.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
 
     Surface(
         modifier = Modifier
@@ -556,16 +560,16 @@ fun TournamentMatchCard(
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = t.scheduleText,
+                            text = "${t.scheduleText} • Map: ${t.mapName}",
                             style = MaterialTheme.typography.labelMedium,
                             color = FlameAmber
                         )
                     }
                 }
 
-                when (t.status) {
+                when (t.statusEnum) {
                     TournamentStatus.UPCOMING -> StatusBadge(
-                        text = "UPCOMING 8 PM",
+                        text = t.scheduleText.uppercase(),
                         containerColor = WarmAmberContainer,
                         contentColor = FlameAmber
                     )
@@ -589,21 +593,21 @@ fun TournamentMatchCard(
             ) {
                 MetricBox(
                     label = "ENTRY FEE",
-                    value = "${t.entryCoins} Coins",
+                    value = "${t.entryCoinsInt} Coins",
                     accentColor = EmberOrange,
                     modifier = Modifier.weight(1f)
                 )
-                if (t.perKillCoins > 0) {
+                if (t.perKillCoinsInt > 0) {
                     MetricBox(
                         label = "PER KILL",
-                        value = "${t.perKillCoins} Coins",
+                        value = "${t.perKillCoinsInt} Coins",
                         accentColor = FlameAmber,
                         modifier = Modifier.weight(1f)
                     )
                 }
                 MetricBox(
                     label = "BOOYAH PRIZE",
-                    value = "${t.booyahCoins} Coins",
+                    value = "${t.booyahCoinsInt} Coins",
                     accentColor = SuccessEmerald,
                     modifier = Modifier.weight(1f)
                 )
@@ -625,13 +629,13 @@ fun TournamentMatchCard(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "Solo Slots: ${model.joinedCount} / ${t.maxPlayers}",
+                            text = "Solo Slots: ${model.joinedCount} / ${t.maxPlayersInt}",
                             style = MaterialTheme.typography.bodyMedium,
                             color = TextSecondary
                         )
                     }
                     Text(
-                        text = if (isFull) "FULL" else "${t.maxPlayers - model.joinedCount} left",
+                        text = if (isFull) "FULL" else "${(t.maxPlayersInt - model.joinedCount).coerceAtLeast(0)} left",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = if (isFull) FlameAmber else SuccessEmerald
@@ -703,7 +707,7 @@ fun TournamentMatchCard(
             } else {
                 Button(
                     onClick = onJoinClick,
-                    enabled = !isFull && t.status != TournamentStatus.COMPLETED,
+                    enabled = !isFull && t.statusEnum != TournamentStatus.COMPLETED && !joiningPaused,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = EmberOrange,
                         contentColor = ObsidianBlack,
@@ -725,9 +729,10 @@ fun TournamentMatchCard(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = when {
-                            t.status == TournamentStatus.COMPLETED -> "MATCH COMPLETED"
-                            isFull -> "MATCH FULL (30/30)"
-                            else -> "JOIN MATCH • ${t.entryCoins} COINS"
+                            t.statusEnum == TournamentStatus.COMPLETED -> "MATCH COMPLETED"
+                            joiningPaused -> "JOINING PAUSED BY ADMIN"
+                            isFull -> "MATCH FULL (${t.maxPlayersInt}/${t.maxPlayersInt})"
+                            else -> "JOIN MATCH • ${t.entryCoinsInt} COINS"
                         },
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold

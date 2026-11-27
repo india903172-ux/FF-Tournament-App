@@ -21,6 +21,8 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -29,12 +31,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.example.data.Tournament
+import com.example.data.FirestoreTournament
 import com.example.data.TournamentCategory
 import com.example.data.TournamentStatus
 import com.example.ui.theme.CharcoalCard
@@ -47,17 +50,21 @@ import com.example.ui.theme.TextSecondary
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AdminTournamentEditorSheet(
-    editingTournament: Tournament?,
+    editingTournament: FirestoreTournament?,
     onDismiss: () -> Unit,
     onSave: (
         category: TournamentCategory,
         title: String,
+        mapName: String,
         entryCoins: Int,
         perKillCoins: Int,
         booyahCoins: Int,
         maxPlayers: Int,
         scheduleText: String,
-        status: TournamentStatus
+        status: TournamentStatus,
+        joiningEnabled: Boolean,
+        roomId: String,
+        roomPassword: String
     ) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -67,23 +74,35 @@ fun AdminTournamentEditorSheet(
     var title by remember(editingTournament) {
         mutableStateOf(editingTournament?.title ?: "")
     }
+    var mapName by remember(editingTournament) {
+        mutableStateOf(editingTournament?.mapName ?: "Bermuda")
+    }
     var entryCoinsText by remember(editingTournament) {
-        mutableStateOf((editingTournament?.entryCoins ?: 10).toString())
+        mutableStateOf((editingTournament?.entryCoinsInt ?: 10).toString())
     }
     var perKillText by remember(editingTournament) {
-        mutableStateOf((editingTournament?.perKillCoins ?: 5).toString())
+        mutableStateOf((editingTournament?.perKillCoinsInt ?: 5).toString())
     }
     var booyahText by remember(editingTournament) {
-        mutableStateOf((editingTournament?.booyahCoins ?: 50).toString())
+        mutableStateOf((editingTournament?.booyahCoinsInt ?: 50).toString())
     }
     var maxPlayersText by remember(editingTournament) {
-        mutableStateOf((editingTournament?.maxPlayers ?: 30).toString())
+        mutableStateOf((editingTournament?.maxPlayersInt ?: 30).toString())
     }
     var scheduleText by remember(editingTournament) {
         mutableStateOf(editingTournament?.scheduleText ?: "Upcoming 8 PM")
     }
     var status by remember(editingTournament) {
         mutableStateOf(editingTournament?.statusEnum ?: TournamentStatus.UPCOMING)
+    }
+    var joiningEnabled by remember(editingTournament) {
+        mutableStateOf(editingTournament?.joiningEnabled ?: true)
+    }
+    var roomId by remember(editingTournament) {
+        mutableStateOf(editingTournament?.roomId ?: "")
+    }
+    var roomPassword by remember(editingTournament) {
+        mutableStateOf(editingTournament?.roomPassword ?: "")
     }
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
@@ -98,11 +117,12 @@ fun AdminTournamentEditorSheet(
     val booyahVal = booyahText.toIntOrNull() ?: -1
     val maxPlayersVal = maxPlayersText.toIntOrNull() ?: 0
     val canSave = title.trim().length in 2..80 &&
-        entryVal in 0..10000 &&
-        perKillVal in 0..10000 &&
-        booyahVal in 0..100000 &&
+        mapName.trim().length in 2..40 &&
+        entryVal in 0..100000 &&
+        perKillVal in 0..100000 &&
+        booyahVal in 0..1000000 &&
         maxPlayersVal in 2..100 &&
-        scheduleText.trim().length in 1..60
+        scheduleText.trim().length in 2..60
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -138,8 +158,18 @@ fun AdminTournamentEditorSheet(
                         selected = category == option,
                         onClick = {
                             category = option
-                            if (option != TournamentCategory.BATTLE_ROYALE && editingTournament == null) {
-                                perKillText = "0"
+                            if (editingTournament == null) {
+                                when (option) {
+                                    TournamentCategory.BATTLE_ROYALE -> if (mapName == "Iron Cage" || mapName == "1v1 Custom") mapName = "Bermuda"
+                                    TournamentCategory.LONE_WOLF -> {
+                                        perKillText = "0"
+                                        mapName = "Iron Cage"
+                                    }
+                                    TournamentCategory.CRAFTLAND -> {
+                                        perKillText = "0"
+                                        mapName = "1v1 Custom"
+                                    }
+                                }
                             }
                         },
                         label = { Text(option.displayName, maxLines = 1) },
@@ -165,10 +195,21 @@ fun AdminTournamentEditorSheet(
                     .testTag("editor_tournament_title")
             )
 
+            OutlinedTextField(
+                value = mapName,
+                onValueChange = { mapName = it.take(40) },
+                label = { Text("Map Name (e.g. Bermuda, Purgatory, Iron Cage)") },
+                singleLine = true,
+                colors = fieldColors,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("editor_map_name")
+            )
+
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = entryCoinsText,
-                    onValueChange = { entryCoinsText = it.filter { c -> c.isDigit() }.take(5) },
+                    onValueChange = { entryCoinsText = it.filter { c -> c.isDigit() }.take(6) },
                     label = { Text("Entry Coins") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
@@ -179,7 +220,7 @@ fun AdminTournamentEditorSheet(
                 )
                 OutlinedTextField(
                     value = perKillText,
-                    onValueChange = { perKillText = it.filter { c -> c.isDigit() }.take(5) },
+                    onValueChange = { perKillText = it.filter { c -> c.isDigit() }.take(6) },
                     label = { Text("Per Kill Coins") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
@@ -254,6 +295,53 @@ fun AdminTournamentEditorSheet(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Allow Players to Join",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = TextPrimary
+                    )
+                    Text(
+                        text = "Toggle OFF to close registration for this match",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSecondary
+                    )
+                }
+                Switch(
+                    checked = joiningEnabled,
+                    onCheckedChange = { joiningEnabled = it },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = ObsidianBlack,
+                        checkedTrackColor = EmberOrange
+                    ),
+                    modifier = Modifier.testTag("editor_joining_switch")
+                )
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = roomId,
+                    onValueChange = { roomId = it.take(40) },
+                    label = { Text("Room ID (Optional)") },
+                    singleLine = true,
+                    colors = fieldColors,
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedTextField(
+                    value = roomPassword,
+                    onValueChange = { roomPassword = it.take(40) },
+                    label = { Text("Room Pass (Optional)") },
+                    singleLine = true,
+                    colors = fieldColors,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 OutlinedButton(
@@ -271,12 +359,16 @@ fun AdminTournamentEditorSheet(
                         onSave(
                             category,
                             title.trim(),
+                            mapName.trim(),
                             entryVal,
                             perKillVal,
                             booyahVal,
                             maxPlayersVal,
                             scheduleText.trim(),
-                            status
+                            status,
+                            joiningEnabled,
+                            roomId.trim(),
+                            roomPassword.trim()
                         )
                     },
                     enabled = canSave,

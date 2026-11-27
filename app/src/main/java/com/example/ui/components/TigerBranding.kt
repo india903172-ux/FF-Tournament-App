@@ -63,6 +63,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.QrImageUtils
 import com.example.ui.theme.BurntOrangeContainer
 import com.example.ui.theme.CharcoalCard
 import com.example.ui.theme.EmberOrange
@@ -234,19 +235,22 @@ fun QrCodeCard(
     payload: String,
     subtitle: String,
     modifier: Modifier = Modifier,
+    qrImageBase64: String = "",
     qrImagePath: String = "",
     qrSize: Dp = 168.dp
 ) {
-    val customBitmap = remember(qrImagePath) {
-        if (qrImagePath.isNotBlank()) {
-            val file = File(qrImagePath)
-            if (file.exists()) {
-                BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap()
-            } else {
-                null
+    val customBitmap = remember(qrImageBase64, qrImagePath) {
+        when {
+            qrImageBase64.isNotBlank() -> QrImageUtils.decodeBase64ToImageBitmap(qrImageBase64)
+            qrImagePath.isNotBlank() -> {
+                val file = File(qrImagePath)
+                if (file.exists()) {
+                    BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap()
+                } else {
+                    null
+                }
             }
-        } else {
-            null
+            else -> null
         }
     }
     val gridSize = 21

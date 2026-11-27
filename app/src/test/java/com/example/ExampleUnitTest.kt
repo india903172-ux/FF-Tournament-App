@@ -1,27 +1,19 @@
 package com.example
 
 import com.example.data.SecurityUtils
+import com.example.data.TournamentCategory
+import com.example.data.TournamentStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ExampleUnitTest {
     @Test
-    fun `password hashing and verification works`() {
-        val salt = SecurityUtils.generateSaltHex()
-        val hash = SecurityUtils.hashPassword("Tiger@2026", salt)
-        assertNotEquals("Tiger@2026", hash)
-        assertTrue(SecurityUtils.verifyPassword("Tiger@2026", salt, hash))
-        assertFalse(SecurityUtils.verifyPassword("WrongPass", salt, hash))
-    }
-
-    @Test
     fun `admin control key verification works`() {
         assertTrue(
             SecurityUtils.verifyAdminKey(
-                "TIGER-FF-9082",
+                "FFADMIN123",
                 SecurityUtils.DEFAULT_ADMIN_KEY_SALT,
                 SecurityUtils.DEFAULT_ADMIN_KEY_HASH
             )
@@ -41,18 +33,16 @@ class ExampleUnitTest {
     }
 
     @Test
-    fun `owner config defaults qrImagePath to empty and converters roundtrip`() {
-        val config = com.example.data.OwnerConfigEntity(
-            adminKeySalt = SecurityUtils.DEFAULT_ADMIN_KEY_SALT,
-            adminKeyHash = SecurityUtils.DEFAULT_ADMIN_KEY_HASH
-        )
-        assertEquals("", config.qrImagePath)
-        val converters = com.example.data.Converters()
-        com.example.data.TournamentCategory.entries.forEach { cat ->
-            assertEquals(cat, converters.toCategory(converters.fromCategory(cat)))
+    fun `firestore payment config defaults and enum parsing roundtrip`() {
+        val config = com.example.data.FirestorePaymentConfig()
+        assertEquals("", config.qrImageBase64)
+        assertTrue(config.globalJoiningEnabled)
+
+        TournamentCategory.entries.forEach { cat ->
+            assertEquals(cat, TournamentCategory.fromRaw(cat.name))
         }
-        com.example.data.TournamentStatus.entries.forEach { status ->
-            assertEquals(status, converters.toTournamentStatus(converters.fromTournamentStatus(status)))
+        TournamentStatus.entries.forEach { status ->
+            assertEquals(status, TournamentStatus.fromRaw(status.name))
         }
     }
 }

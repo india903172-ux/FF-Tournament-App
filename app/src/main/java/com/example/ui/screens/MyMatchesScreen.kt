@@ -32,9 +32,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.data.AppNotification
+import com.example.data.NotificationUiModel
 import com.example.data.TournamentUiModel
-import com.example.data.toEpochMillis
 import com.example.ui.components.CopyableFieldRow
 import com.example.ui.components.StatusBadge
 import com.example.ui.theme.BurntOrangeContainer
@@ -54,12 +53,12 @@ import java.util.Locale
 @Composable
 fun MyMatchesScreen(
     joinedTournaments: List<TournamentUiModel>,
-    notifications: List<AppNotification>,
-    onMarkNotificationsRead: (List<AppNotification>) -> Unit,
+    notifications: List<NotificationUiModel>,
+    onMarkNotificationsRead: (List<NotificationUiModel>) -> Unit,
     onBrowseTournaments: () -> Unit
 ) {
-    LaunchedEffect(notifications.any { !it.hasRead }) {
-        if (notifications.any { !it.hasRead }) {
+    LaunchedEffect(notifications.any { !it.isRead }) {
+        if (notifications.any { !it.isRead }) {
             onMarkNotificationsRead(notifications)
         }
     }
@@ -133,6 +132,7 @@ fun MyMatchesScreen(
                 items(joinedTournaments, key = { it.tournament.id }) { model ->
                     TournamentMatchCard(
                         model = model,
+                        globalJoiningEnabled = true,
                         onJoinClick = {}
                     )
                 }
@@ -197,8 +197,8 @@ fun MyMatchesScreen(
                     }
                 }
             } else {
-                items(notifications, key = { it.id }) { notif ->
-                    NotificationItemCard(notif)
+                items(notifications, key = { it.notification.id }) { item ->
+                    NotificationItemCard(item)
                 }
             }
         }
@@ -206,7 +206,8 @@ fun MyMatchesScreen(
 }
 
 @Composable
-private fun NotificationItemCard(notif: AppNotification) {
+private fun NotificationItemCard(item: NotificationUiModel) {
+    val notif = item.notification
     val formatter = SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault())
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -234,7 +235,7 @@ private fun NotificationItemCard(notif: AppNotification) {
                     modifier = Modifier.weight(1f)
                 )
                 StatusBadge(
-                    text = if (notif.roomId.isNotBlank()) "ROOM ALERT" else "WALLET",
+                    text = if (notif.roomId.isNotBlank()) "ROOM ALERT" else if (notif.broadcast) "ANNOUNCEMENT" else "WALLET",
                     containerColor = if (notif.roomId.isNotBlank()) SuccessContainer else BurntOrangeContainer,
                     contentColor = if (notif.roomId.isNotBlank()) SuccessEmerald else FlameAmber
                 )
@@ -256,11 +257,13 @@ private fun NotificationItemCard(notif: AppNotification) {
                     testTag = "notif_copy_pass_${notif.id}"
                 )
             }
-            Text(
-                text = formatter.format(Date(notif.createdAt.toEpochMillis())),
-                style = MaterialTheme.typography.labelSmall,
-                color = TextMuted
-            )
+            if (notif.createdAtMs > 0L) {
+                Text(
+                    text = formatter.format(Date(notif.createdAtMs)),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextMuted
+                )
+            }
         }
     }
 }

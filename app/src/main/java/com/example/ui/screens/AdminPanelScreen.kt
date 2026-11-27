@@ -24,13 +24,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AddCircle
+import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
@@ -54,6 +53,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
@@ -72,16 +73,16 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.example.data.OwnerConfigEntity
-import com.example.data.RegistrationEntity
+import com.example.data.FirestorePaymentConfig
+import com.example.data.FirestoreRegistration
+import com.example.data.FirestoreTournament
+import com.example.data.FirestoreTransaction
+import com.example.data.FirestoreUser
 import com.example.data.RequestStatus
 import com.example.data.TournamentCategory
-import com.example.data.TournamentEntity
 import com.example.data.TournamentStatus
 import com.example.data.TournamentUiModel
 import com.example.data.TransactionType
-import com.example.data.UserEntity
-import com.example.data.WalletTransactionEntity
 import com.example.ui.components.QrCodeCard
 import com.example.ui.components.StatusBadge
 import com.example.ui.theme.BurntOrangeContainer
@@ -102,21 +103,23 @@ import com.example.ui.theme.WarmAmberContainer
 @Composable
 fun AdminPanelScreen(
     tournaments: List<TournamentUiModel>,
-    allUsers: List<UserEntity>,
-    allTransactions: List<WalletTransactionEntity>,
-    allRegistrations: List<RegistrationEntity>,
-    ownerConfig: OwnerConfigEntity?,
+    allUsers: List<FirestoreUser>,
+    allTransactions: List<FirestoreTransaction>,
+    allRegistrations: List<FirestoreRegistration>,
+    ownerConfig: FirestorePaymentConfig?,
     onPublishRoom: (tournamentId: String, roomId: String, roomPass: String, status: TournamentStatus) -> Unit,
     onResetRoom: (tournamentId: String) -> Unit,
     onCreateTournament: (
         category: TournamentCategory,
         title: String,
+        mapName: String,
         entryCoins: Int,
         perKillCoins: Int,
         booyahCoins: Int,
         maxPlayers: Int,
         scheduleText: String,
         status: TournamentStatus,
+        joiningEnabled: Boolean,
         roomId: String,
         roomPassword: String
     ) -> Unit,
@@ -124,26 +127,29 @@ fun AdminPanelScreen(
         tournamentId: String,
         category: TournamentCategory,
         title: String,
+        mapName: String,
         entryCoins: Int,
         perKillCoins: Int,
         booyahCoins: Int,
         maxPlayers: Int,
         scheduleText: String,
         status: TournamentStatus,
+        joiningEnabled: Boolean,
         roomId: String,
         roomPassword: String
     ) -> Unit,
+    onToggleTournamentJoining: (tournamentId: String, enabled: Boolean) -> Unit,
     onDeleteTournament: (tournamentId: String) -> Unit,
-    onApproveAddCoins: (txId: Long) -> Unit,
-    onRejectAddCoins: (txId: Long, reason: String) -> Unit,
-    onApproveWithdraw: (txId: Long, payoutNote: String) -> Unit,
-    onRejectWithdraw: (txId: Long, reason: String) -> Unit,
+    onApproveAddCoins: (txId: String) -> Unit,
+    onRejectAddCoins: (txId: String, reason: String) -> Unit,
+    onApproveWithdraw: (txId: String, payoutNote: String) -> Unit,
+    onRejectWithdraw: (txId: String, reason: String) -> Unit,
     onAwardPrize: (phone: String, coins: Int, tournamentTitle: String, reason: String) -> Unit,
-    onAdjustUserCoins: (userId: Long, newCoins: Int, reason: String) -> Unit,
-    onUpdatePaymentConfig: (upiId: String, merchantName: String, qrSeed: String) -> Unit,
+    onAdjustUserCoins: (userId: String, newCoins: Int, reason: String) -> Unit,
+    onUpdatePaymentConfig: (upiId: String, merchantName: String, qrSeed: String, globalJoiningEnabled: Boolean) -> Unit,
     onUploadQrPhoto: (Uri) -> Unit,
     onClearQrPhoto: () -> Unit,
-    onChangeControlKey: (newKey: String) -> Unit,
+    onSendBroadcast: (title: String, message: String) -> Unit,
     onExitAdmin: () -> Unit
 ) {
     BackHandler { onExitAdmin() }
@@ -235,22 +241,22 @@ fun AdminPanelScreen(
                     onResetRoom = onResetRoom,
                     onCreateTournament = onCreateTournament,
                     onUpdateTournament = onUpdateTournament,
+                    onToggleTournamentJoining = onToggleTournamentJoining,
                     onDeleteTournament = onDeleteTournament
                 )
                 1 -> AdminUpiAndQrTab(
                     ownerConfig = ownerConfig,
                     onUpdatePaymentConfig = onUpdatePaymentConfig,
                     onUploadQrPhoto = onUploadQrPhoto,
-                    onClearQrPhoto = onClearQrPhoto,
-                    onChangeControlKey = onChangeControlKey
+                    onClearQrPhoto = onClearQrPhoto
                 )
                 2 -> AdminAddCoinsTab(
-                    transactions = allTransactions.filter { it.type == TransactionType.ADD_COINS },
+                    transactions = allTransactions.filter { it.typeEnum == TransactionType.ADD_COINS },
                     onApprove = onApproveAddCoins,
                     onReject = onRejectAddCoins
                 )
                 3 -> AdminWithdrawsTab(
-                    transactions = allTransactions.filter { it.type == TransactionType.WITHDRAW },
+                    transactions = allTransactions.filter { it.typeEnum == TransactionType.WITHDRAW },
                     onApprove = onApproveWithdraw,
                     onReject = onRejectWithdraw
                 )
@@ -258,7 +264,8 @@ fun AdminPanelScreen(
                     tournaments = tournaments,
                     allUsers = allUsers,
                     onAwardPrize = onAwardPrize,
-                    onAdjustUserCoins = onAdjustUserCoins
+                    onAdjustUserCoins = onAdjustUserCoins,
+                    onSendBroadcast = onSendBroadcast
                 )
             }
         }
@@ -268,20 +275,21 @@ fun AdminPanelScreen(
 @Composable
 private fun AdminTournamentsTab(
     tournaments: List<TournamentUiModel>,
-    allRegistrations: List<RegistrationEntity>,
+    allRegistrations: List<FirestoreRegistration>,
     onPublishRoom: (String, String, String, TournamentStatus) -> Unit,
     onResetRoom: (String) -> Unit,
     onCreateTournament: (
-        TournamentCategory, String, Int, Int, Int, Int, String, TournamentStatus, String, String
+        TournamentCategory, String, String, Int, Int, Int, Int, String, TournamentStatus, Boolean, String, String
     ) -> Unit,
     onUpdateTournament: (
-        String, TournamentCategory, String, Int, Int, Int, Int, String, TournamentStatus, String, String
+        String, TournamentCategory, String, String, Int, Int, Int, Int, String, TournamentStatus, Boolean, String, String
     ) -> Unit,
+    onToggleTournamentJoining: (String, Boolean) -> Unit,
     onDeleteTournament: (String) -> Unit
 ) {
-    var showCreateDialog by remember { mutableStateOf(false) }
-    var editingTournament by remember { mutableStateOf<TournamentEntity?>(null) }
-    var deletingTournament by remember { mutableStateOf<TournamentEntity?>(null) }
+    var showCreateSheet by remember { mutableStateOf(false) }
+    var editingTournament by remember { mutableStateOf<FirestoreTournament?>(null) }
+    var deletingTournament by remember { mutableStateOf<FirestoreTournament?>(null) }
 
     LazyColumn(
         modifier = Modifier
@@ -297,7 +305,7 @@ private fun AdminTournamentsTab(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    text = "Create, edit, or delete any tournament directly inside the app. Edit fees, prizes, schedule, max slots, or Room ID & Password anytime.",
+                    text = "Create, edit, or delete any tournament directly inside the app. Edit fees, prizes, map, schedule, joining switch, or Room ID & Password anytime.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = FlameAmber,
                     modifier = Modifier.padding(12.dp)
@@ -307,7 +315,7 @@ private fun AdminTournamentsTab(
 
         item {
             Button(
-                onClick = { showCreateDialog = true },
+                onClick = { showCreateSheet = true },
                 colors = ButtonDefaults.buttonColors(
                     containerColor = EmberOrange,
                     contentColor = ObsidianBlack
@@ -330,7 +338,7 @@ private fun AdminTournamentsTab(
             val joinedPlayers = allRegistrations.filter { it.tournamentId == t.id }
             var roomId by remember(t.id, t.roomId) { mutableStateOf(t.roomId) }
             var roomPass by remember(t.id, t.roomPassword) { mutableStateOf(t.roomPassword) }
-            var status by remember(t.id, t.status) { mutableStateOf(t.status) }
+            var status by remember(t.id, t.status) { mutableStateOf(t.statusEnum) }
 
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -349,13 +357,13 @@ private fun AdminTournamentsTab(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "${t.category.displayName} • ${t.title}",
+                                text = "${t.categoryEnum.displayName} • ${t.title}",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = TextPrimary
                             )
                             Text(
-                                text = "Joined: ${model.joinedCount}/${t.maxPlayers} • Entry: ${t.entryCoins} • Kill: ${t.perKillCoins} • Booyah: ${t.booyahCoins}",
+                                text = "Map: ${t.mapName} • Joined: ${model.joinedCount}/${t.maxPlayersInt} • Entry: ${t.entryCoinsInt} • Kill: ${t.perKillCoinsInt} • Booyah: ${t.booyahCoinsInt}",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = TextSecondary
                             )
@@ -363,8 +371,28 @@ private fun AdminTournamentsTab(
                         Spacer(modifier = Modifier.width(8.dp))
                         StatusBadge(
                             text = t.scheduleText.uppercase(),
-                            containerColor = if (t.status == TournamentStatus.LIVE) SuccessContainer else WarmAmberContainer,
-                            contentColor = if (t.status == TournamentStatus.LIVE) SuccessEmerald else FlameAmber
+                            containerColor = if (t.statusEnum == TournamentStatus.LIVE) SuccessContainer else WarmAmberContainer,
+                            contentColor = if (t.statusEnum == TournamentStatus.LIVE) SuccessEmerald else FlameAmber
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (t.joiningEnabled) "Joining: OPEN" else "Joining: PAUSED",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (t.joiningEnabled) SuccessEmerald else FlameAmber
+                        )
+                        Switch(
+                            checked = t.joiningEnabled,
+                            onCheckedChange = { enabled -> onToggleTournamentJoining(t.id, enabled) },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = ObsidianBlack,
+                                checkedTrackColor = EmberOrange
+                            )
                         )
                     }
 
@@ -488,32 +516,47 @@ private fun AdminTournamentsTab(
         }
     }
 
-    if (showCreateDialog) {
-        TournamentEditorDialog(
-            existing = null,
-            onDismiss = { showCreateDialog = false },
-            onSave = { category, title, entry, perKill, booyah, maxPlayers, schedule, status, roomId, roomPass ->
-                onCreateTournament(category, title, entry, perKill, booyah, maxPlayers, schedule, status, roomId, roomPass)
-                showCreateDialog = false
-            }
-        )
-    }
-
-    editingTournament?.let { current ->
-        TournamentEditorDialog(
-            existing = current,
-            onDismiss = { editingTournament = null },
-            onSave = { category, title, entry, perKill, booyah, maxPlayers, schedule, status, roomId, roomPass ->
-                onUpdateTournament(
-                    current.id,
+    if (showCreateSheet) {
+        AdminTournamentEditorSheet(
+            editingTournament = null,
+            onDismiss = { showCreateSheet = false },
+            onSave = { category, title, mapName, entry, perKill, booyah, maxPlayers, schedule, status, joiningEnabled, roomId, roomPass ->
+                onCreateTournament(
                     category,
                     title,
+                    mapName,
                     entry,
                     perKill,
                     booyah,
                     maxPlayers,
                     schedule,
                     status,
+                    joiningEnabled,
+                    roomId,
+                    roomPass
+                )
+                showCreateSheet = false
+            }
+        )
+    }
+
+    editingTournament?.let { current ->
+        AdminTournamentEditorSheet(
+            editingTournament = current,
+            onDismiss = { editingTournament = null },
+            onSave = { category, title, mapName, entry, perKill, booyah, maxPlayers, schedule, status, joiningEnabled, roomId, roomPass ->
+                onUpdateTournament(
+                    current.id,
+                    category,
+                    title,
+                    mapName,
+                    entry,
+                    perKill,
+                    booyah,
+                    maxPlayers,
+                    schedule,
+                    status,
+                    joiningEnabled,
                     roomId,
                     roomPass
                 )
@@ -557,235 +600,20 @@ private fun AdminTournamentsTab(
 }
 
 @Composable
-private fun TournamentEditorDialog(
-    existing: TournamentEntity?,
-    onDismiss: () -> Unit,
-    onSave: (
-        category: TournamentCategory,
-        title: String,
-        entryCoins: Int,
-        perKillCoins: Int,
-        booyahCoins: Int,
-        maxPlayers: Int,
-        scheduleText: String,
-        status: TournamentStatus,
-        roomId: String,
-        roomPassword: String
-    ) -> Unit
-) {
-    var category by remember(existing) { mutableStateOf(existing?.category ?: TournamentCategory.BATTLE_ROYALE) }
-    var title by remember(existing) { mutableStateOf(existing?.title ?: "") }
-    var entryText by remember(existing) { mutableStateOf((existing?.entryCoins ?: 10).toString()) }
-    var perKillText by remember(existing) { mutableStateOf((existing?.perKillCoins ?: 5).toString()) }
-    var booyahText by remember(existing) { mutableStateOf((existing?.booyahCoins ?: 50).toString()) }
-    var maxPlayersText by remember(existing) { mutableStateOf((existing?.maxPlayers ?: 30).toString()) }
-    var scheduleText by remember(existing) { mutableStateOf(existing?.scheduleText ?: "Upcoming 8 PM") }
-    var status by remember(existing) { mutableStateOf(existing?.status ?: TournamentStatus.UPCOMING) }
-    var roomId by remember(existing) { mutableStateOf(existing?.roomId ?: "") }
-    var roomPassword by remember(existing) { mutableStateOf(existing?.roomPassword ?: "") }
-
-    val fieldColors = OutlinedTextFieldDefaults.colors(
-        focusedBorderColor = EmberOrange,
-        unfocusedBorderColor = SlateBorder,
-        focusedLabelColor = EmberOrange
-    )
-
-    val entryVal = entryText.toIntOrNull() ?: -1
-    val killVal = perKillText.toIntOrNull() ?: 0
-    val booyahVal = booyahText.toIntOrNull() ?: 0
-    val maxPlayersVal = maxPlayersText.toIntOrNull() ?: 30
-    val isValid = title.trim().length >= 3 && entryVal >= 0 && killVal >= 0 && booyahVal > 0 && maxPlayersVal in 2..100
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = CharcoalCard,
-        title = {
-            Text(
-                text = if (existing == null) "Create Tournament" else "Edit Tournament",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = TextPrimary
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text("Mode / Category", style = MaterialTheme.typography.labelLarge, color = FlameAmber)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    TournamentCategory.entries.forEach { cat ->
-                        FilterChip(
-                            selected = category == cat,
-                            onClick = { category = cat },
-                            label = { Text(cat.displayName, style = MaterialTheme.typography.labelSmall) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = EmberOrange,
-                                selectedLabelColor = ObsidianBlack,
-                                containerColor = ObsidianBlack,
-                                labelColor = TextSecondary
-                            )
-                        )
-                    }
-                }
-
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = { Text("Match Title") },
-                    singleLine = true,
-                    colors = fieldColors,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("editor_tournament_title")
-                )
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = entryText,
-                        onValueChange = { entryText = it.filter { c -> c.isDigit() }.take(5) },
-                        label = { Text("Entry Coins") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        colors = fieldColors,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("editor_tournament_entry")
-                    )
-                    OutlinedTextField(
-                        value = perKillText,
-                        onValueChange = { perKillText = it.filter { c -> c.isDigit() }.take(5) },
-                        label = { Text("Per Kill") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        colors = fieldColors,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("editor_tournament_kill")
-                    )
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = booyahText,
-                        onValueChange = { booyahText = it.filter { c -> c.isDigit() }.take(5) },
-                        label = { Text("Booyah Prize") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        colors = fieldColors,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("editor_tournament_booyah")
-                    )
-                    OutlinedTextField(
-                        value = maxPlayersText,
-                        onValueChange = { maxPlayersText = it.filter { c -> c.isDigit() }.take(3) },
-                        label = { Text("Max Players") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        colors = fieldColors,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("editor_tournament_max_players")
-                    )
-                }
-
-                OutlinedTextField(
-                    value = scheduleText,
-                    onValueChange = { scheduleText = it },
-                    label = { Text("Schedule / Time Label") },
-                    singleLine = true,
-                    colors = fieldColors,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("editor_tournament_schedule")
-                )
-
-                Text("Status", style = MaterialTheme.typography.labelLarge, color = FlameAmber)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    TournamentStatus.entries.forEach { st ->
-                        FilterChip(
-                            selected = status == st,
-                            onClick = { status = st },
-                            label = { Text(st.label, style = MaterialTheme.typography.labelSmall) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = EmberOrange,
-                                selectedLabelColor = ObsidianBlack,
-                                containerColor = ObsidianBlack,
-                                labelColor = TextSecondary
-                            )
-                        )
-                    }
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = roomId,
-                        onValueChange = { roomId = it },
-                        label = { Text("Room ID (Optional)") },
-                        singleLine = true,
-                        colors = fieldColors,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = roomPassword,
-                        onValueChange = { roomPassword = it },
-                        label = { Text("Room Pass (Optional)") },
-                        singleLine = true,
-                        colors = fieldColors,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    onSave(
-                        category,
-                        title,
-                        entryVal,
-                        killVal,
-                        booyahVal,
-                        maxPlayersVal,
-                        scheduleText,
-                        status,
-                        roomId,
-                        roomPassword
-                    )
-                },
-                enabled = isValid,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = EmberOrange,
-                    contentColor = ObsidianBlack
-                ),
-                modifier = Modifier.testTag("editor_tournament_save_button")
-            ) {
-                Text(if (existing == null) "Create Match" else "Save Changes", fontWeight = FontWeight.Bold)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel", color = TextSecondary)
-            }
-        }
-    )
-}
-
-@Composable
 private fun AdminUpiAndQrTab(
-    ownerConfig: OwnerConfigEntity?,
-    onUpdatePaymentConfig: (upiId: String, merchantName: String, qrSeed: String) -> Unit,
+    ownerConfig: FirestorePaymentConfig?,
+    onUpdatePaymentConfig: (upiId: String, merchantName: String, qrSeed: String, globalJoiningEnabled: Boolean) -> Unit,
     onUploadQrPhoto: (Uri) -> Unit,
-    onClearQrPhoto: () -> Unit,
-    onChangeControlKey: (newKey: String) -> Unit
+    onClearQrPhoto: () -> Unit
 ) {
     var upiId by remember(ownerConfig?.upiId) { mutableStateOf(ownerConfig?.upiId ?: "ffarena.owner@okaxis") }
     var merchantName by remember(ownerConfig?.merchantName) {
         mutableStateOf(ownerConfig?.merchantName ?: "Free Fire Tournament")
     }
     var qrSeed by remember(ownerConfig?.qrSeed) { mutableStateOf(ownerConfig?.qrSeed ?: "TIGER-ARENA-QR-001") }
-    var newAdminKey by remember { mutableStateOf("") }
+    var globalJoiningEnabled by remember(ownerConfig?.globalJoiningEnabled) {
+        mutableStateOf(ownerConfig?.globalJoiningEnabled ?: true)
+    }
 
     val qrPhotoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -801,8 +629,8 @@ private fun AdminUpiAndQrTab(
         focusedLabelColor = EmberOrange
     )
 
-    val qrImagePath = ownerConfig?.qrImagePath.orEmpty()
-    val hasCustomQr = qrImagePath.isNotBlank()
+    val qrImageBase64 = ownerConfig?.qrImageBase64.orEmpty()
+    val hasCustomQr = qrImageBase64.isNotBlank()
     val previewPayload = "upi://pay?pa=$upiId&pn=$merchantName&am=20&cu=INR&tn=$qrSeed"
 
     LazyColumn(
@@ -847,7 +675,7 @@ private fun AdminUpiAndQrTab(
                     }
 
                     Text(
-                        text = "Upload your PhonePe / GPay / Paytm QR code screenshot or photo. Users will see this exact QR and UPI ID on the Join Match & Add Coins screens.",
+                        text = "Upload your PhonePe / GPay / Paytm QR code photo. It saves directly to Firestore so all players see your updated QR & UPI ID on the Join Match and Wallet screens.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextSecondary
                     )
@@ -855,7 +683,7 @@ private fun AdminUpiAndQrTab(
                     QrCodeCard(
                         payload = previewPayload,
                         subtitle = if (hasCustomQr) "CUSTOM OWNER QR • $upiId" else "AUTO UPI QR • $upiId",
-                        qrImagePath = qrImagePath,
+                        qrImageBase64 = qrImageBase64,
                         qrSize = 184.dp
                     )
 
@@ -915,7 +743,7 @@ private fun AdminUpiAndQrTab(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = "EDIT OWNER UPI ID & DETAILS",
+                        text = "EDIT OWNER UPI ID & ARENA SWITCH",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = TextPrimary
@@ -950,8 +778,34 @@ private fun AdminUpiAndQrTab(
                             .fillMaxWidth()
                             .testTag("admin_qr_seed_input")
                     )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Global Tournament Joining",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = TextPrimary
+                            )
+                            Text(
+                                text = if (globalJoiningEnabled) "Players can join matches" else "All match joining paused",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextSecondary
+                            )
+                        }
+                        Switch(
+                            checked = globalJoiningEnabled,
+                            onCheckedChange = { globalJoiningEnabled = it },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = ObsidianBlack,
+                                checkedTrackColor = EmberOrange
+                            )
+                        )
+                    }
                     Button(
-                        onClick = { onUpdatePaymentConfig(upiId, merchantName, qrSeed) },
+                        onClick = { onUpdatePaymentConfig(upiId, merchantName, qrSeed, globalJoiningEnabled) },
                         colors = ButtonDefaults.buttonColors(
                             containerColor = EmberOrange,
                             contentColor = ObsidianBlack
@@ -963,48 +817,7 @@ private fun AdminUpiAndQrTab(
                             .minimumInteractiveComponentSize()
                             .testTag("admin_save_upi_button")
                     ) {
-                        Text("SAVE UPI SETTINGS", fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        }
-
-        item {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                color = CharcoalCard,
-                shape = RoundedCornerShape(16.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, SlateBorder)
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        text = "CHANGE ADMIN CONTROL KEY",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = TextPrimary
-                    )
-                    OutlinedTextField(
-                        value = newAdminKey,
-                        onValueChange = { newAdminKey = it },
-                        label = { Text("New Control Key (Min 6 chars)") },
-                        singleLine = true,
-                        colors = fieldColors,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedButton(
-                        onClick = {
-                            onChangeControlKey(newAdminKey)
-                            newAdminKey = ""
-                        },
-                        enabled = newAdminKey.trim().length >= 6,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .minimumInteractiveComponentSize()
-                    ) {
-                        Text("UPDATE ADMIN KEY", color = FlameAmber, fontWeight = FontWeight.Bold)
+                        Text("SAVE UPI & ARENA SETTINGS", fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -1014,9 +827,9 @@ private fun AdminUpiAndQrTab(
 
 @Composable
 private fun AdminAddCoinsTab(
-    transactions: List<WalletTransactionEntity>,
-    onApprove: (Long) -> Unit,
-    onReject: (Long, String) -> Unit
+    transactions: List<FirestoreTransaction>,
+    onApprove: (String) -> Unit,
+    onReject: (String, String) -> Unit
 ) {
     LazyColumn(
         modifier = Modifier
@@ -1058,19 +871,19 @@ private fun AdminAddCoinsTab(
                                     color = TextPrimary
                                 )
                                 Text(
-                                    text = "+${tx.amountCoins} Coins (₹${tx.amountCoins}) • ${tx.details}",
+                                    text = "+${tx.amountCoinsInt} Coins (₹${tx.amountCoinsInt}) • ${tx.details}",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = FlameAmber
                                 )
                             }
                             StatusBadge(
-                                text = tx.status.label.uppercase(),
-                                containerColor = when (tx.status) {
+                                text = tx.statusEnum.label.uppercase(),
+                                containerColor = when (tx.statusEnum) {
                                     RequestStatus.APPROVED -> SuccessContainer
                                     RequestStatus.REJECTED -> DangerContainer
                                     else -> WarmAmberContainer
                                 },
-                                contentColor = when (tx.status) {
+                                contentColor = when (tx.statusEnum) {
                                     RequestStatus.APPROVED -> SuccessEmerald
                                     RequestStatus.REJECTED -> DangerRed
                                     else -> FlameAmber
@@ -1078,7 +891,7 @@ private fun AdminAddCoinsTab(
                             )
                         }
 
-                        if (tx.status == RequestStatus.PENDING) {
+                        if (tx.statusEnum == RequestStatus.PENDING) {
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Button(
                                     onClick = { onApprove(tx.id) },
@@ -1116,9 +929,9 @@ private fun AdminAddCoinsTab(
 
 @Composable
 private fun AdminWithdrawsTab(
-    transactions: List<WalletTransactionEntity>,
-    onApprove: (Long, String) -> Unit,
-    onReject: (Long, String) -> Unit
+    transactions: List<FirestoreTransaction>,
+    onApprove: (String, String) -> Unit,
+    onReject: (String, String) -> Unit
 ) {
     LazyColumn(
         modifier = Modifier
@@ -1161,7 +974,7 @@ private fun AdminWithdrawsTab(
                                     color = TextPrimary
                                 )
                                 Text(
-                                    text = "${tx.amountCoins} Coins (₹${tx.amountCoins}) • ${tx.method}",
+                                    text = "${tx.amountCoinsInt} Coins (₹${tx.amountCoinsInt}) • ${tx.method}",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = FlameAmber
                                 )
@@ -1172,13 +985,13 @@ private fun AdminWithdrawsTab(
                                 )
                             }
                             StatusBadge(
-                                text = tx.status.label.uppercase(),
-                                containerColor = when (tx.status) {
+                                text = tx.statusEnum.label.uppercase(),
+                                containerColor = when (tx.statusEnum) {
                                     RequestStatus.APPROVED -> SuccessContainer
                                     RequestStatus.REJECTED -> DangerContainer
                                     else -> WarmAmberContainer
                                 },
-                                contentColor = when (tx.status) {
+                                contentColor = when (tx.statusEnum) {
                                     RequestStatus.APPROVED -> SuccessEmerald
                                     RequestStatus.REJECTED -> DangerRed
                                     else -> FlameAmber
@@ -1186,7 +999,7 @@ private fun AdminWithdrawsTab(
                             )
                         }
 
-                        if (tx.status == RequestStatus.PENDING) {
+                        if (tx.statusEnum == RequestStatus.PENDING) {
                             OutlinedTextField(
                                 value = payoutNote,
                                 onValueChange = { payoutNote = it },
@@ -1241,15 +1054,18 @@ private fun AdminWithdrawsTab(
 @Composable
 private fun AdminPrizesAndPlayersTab(
     tournaments: List<TournamentUiModel>,
-    allUsers: List<UserEntity>,
+    allUsers: List<FirestoreUser>,
     onAwardPrize: (phone: String, coins: Int, tournamentTitle: String, reason: String) -> Unit,
-    onAdjustUserCoins: (userId: Long, newCoins: Int, reason: String) -> Unit
+    onAdjustUserCoins: (userId: String, newCoins: Int, reason: String) -> Unit,
+    onSendBroadcast: (title: String, message: String) -> Unit
 ) {
     var prizePhone by remember { mutableStateOf("") }
     var prizeCoins by remember { mutableStateOf("") }
     var prizeMatch by remember { mutableStateOf(tournaments.firstOrNull()?.tournament?.title ?: "BR Solo Match #1") }
     var prizeReason by remember { mutableStateOf("Booyah + Kills") }
-    var editingPlayer by remember { mutableStateOf<UserEntity?>(null) }
+    var editingPlayer by remember { mutableStateOf<FirestoreUser?>(null) }
+    var broadcastTitle by remember { mutableStateOf("") }
+    var broadcastMessage by remember { mutableStateOf("") }
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = EmberOrange,
@@ -1344,6 +1160,63 @@ private fun AdminPrizesAndPlayersTab(
             }
         }
 
+        item {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = CharcoalCard,
+                shape = RoundedCornerShape(16.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, SlateBorder)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.Campaign, contentDescription = null, tint = EmberOrange)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "BROADCAST ALERT TO ALL PLAYERS",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = TextPrimary
+                        )
+                    }
+                    OutlinedTextField(
+                        value = broadcastTitle,
+                        onValueChange = { broadcastTitle = it.take(120) },
+                        label = { Text("Alert Title") },
+                        singleLine = true,
+                        colors = fieldColors,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = broadcastMessage,
+                        onValueChange = { broadcastMessage = it.take(500) },
+                        label = { Text("Announcement Message") },
+                        colors = fieldColors,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Button(
+                        onClick = {
+                            onSendBroadcast(broadcastTitle, broadcastMessage)
+                            broadcastTitle = ""
+                            broadcastMessage = ""
+                        },
+                        enabled = broadcastTitle.trim().length >= 2 && broadcastMessage.trim().length >= 2,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = BurntOrangeContainer,
+                            contentColor = FlameAmber
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                    ) {
+                        Text("SEND BROADCAST ALERT", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
         if (allUsers.isNotEmpty()) {
             item {
                 Text(
@@ -1374,7 +1247,7 @@ private fun AdminPrizesAndPlayersTab(
                                 color = TextPrimary
                             )
                             Text(
-                                text = "Phone: ${player.phoneNumber} • ${player.walletCoins} Coins",
+                                text = "Phone: ${player.phoneNumber} • ${player.walletCoinsInt} Coins",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = FlameAmber
                             )
@@ -1396,7 +1269,7 @@ private fun AdminPrizesAndPlayersTab(
     }
 
     editingPlayer?.let { player ->
-        var coinText by remember(player.id) { mutableStateOf(player.walletCoins.toString()) }
+        var coinText by remember(player.id) { mutableStateOf(player.walletCoinsInt.toString()) }
         var reasonText by remember(player.id) { mutableStateOf("Admin wallet adjustment") }
         AlertDialog(
             onDismissRequest = { editingPlayer = null },
@@ -1428,7 +1301,7 @@ private fun AdminPrizesAndPlayersTab(
             confirmButton = {
                 Button(
                     onClick = {
-                        val newCoins = coinText.toIntOrNull() ?: player.walletCoins
+                        val newCoins = coinText.toIntOrNull() ?: player.walletCoinsInt
                         onAdjustUserCoins(player.id, newCoins, reasonText)
                         editingPlayer = null
                     },

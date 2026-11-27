@@ -60,11 +60,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.example.data.OwnerConfigEntity
+import com.example.data.FirestorePaymentConfig
+import com.example.data.FirestoreTransaction
+import com.example.data.FirestoreUser
 import com.example.data.RequestStatus
 import com.example.data.TransactionType
-import com.example.data.UserEntity
-import com.example.data.WalletTransactionEntity
 import com.example.ui.components.CopyableFieldRow
 import com.example.ui.components.QrCodeCard
 import com.example.ui.components.StatusBadge
@@ -90,9 +90,9 @@ import java.util.Locale
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WalletScreen(
-    user: UserEntity,
-    ownerConfig: OwnerConfigEntity?,
-    transactions: List<WalletTransactionEntity>,
+    user: FirestoreUser,
+    ownerConfig: FirestorePaymentConfig?,
+    transactions: List<FirestoreTransaction>,
     onSubmitAddCoins: (amountCoins: Int, utrRef: String) -> Unit,
     onSubmitWithdraw: (amountCoins: Int, method: String, destination: String) -> Unit
 ) {
@@ -216,7 +216,7 @@ fun WalletScreen(
             containerColor = CharcoalCard
         ) {
             WithdrawSheetContent(
-                availableCoins = user.walletCoins,
+                availableCoins = user.walletCoinsInt,
                 defaultPhone = user.phoneNumber,
                 onSubmit = { amount, method, destination ->
                     onSubmitWithdraw(amount, method, destination)
@@ -229,7 +229,7 @@ fun WalletScreen(
 
 @Composable
 private fun WalletHeroCard(
-    user: UserEntity,
+    user: FirestoreUser,
     onAddCoinsClick: () -> Unit,
     onWithdrawClick: () -> Unit
 ) {
@@ -262,14 +262,14 @@ private fun WalletHeroCard(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "${user.walletCoins} Coins",
+                        text = "${user.walletCoinsInt} Coins",
                         style = MaterialTheme.typography.displaySmall,
                         fontWeight = FontWeight.Bold,
                         color = TextPrimary,
                         modifier = Modifier.testTag("wallet_balance_text")
                     )
                     Text(
-                        text = "Equivalent to ₹${user.walletCoins}.00  (1 Coin = 1 Rupee)",
+                        text = "Equivalent to ₹${user.walletCoinsInt}.00  (1 Coin = 1 Rupee)",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextSecondary
                     )
@@ -294,7 +294,7 @@ private fun WalletHeroCard(
                     Column(modifier = Modifier.padding(10.dp)) {
                         Text("TOTAL ADDED", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
                         Text(
-                            "${user.totalAddedCoins} Coins",
+                            "${user.totalAddedCoinsInt} Coins",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = TextPrimary
@@ -309,7 +309,7 @@ private fun WalletHeroCard(
                     Column(modifier = Modifier.padding(10.dp)) {
                         Text("TOTAL WINNINGS", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
                         Text(
-                            "${user.totalWinningsCoins} Coins",
+                            "${user.totalWinningsCoinsInt} Coins",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = SuccessEmerald
@@ -394,7 +394,7 @@ private fun InfoRulePill(
 
 @Composable
 private fun AddCoinsSheetContent(
-    ownerConfig: OwnerConfigEntity?,
+    ownerConfig: FirestorePaymentConfig?,
     onSubmit: (amountCoins: Int, utrRef: String) -> Unit
 ) {
     var amountText by remember { mutableStateOf("20") }
@@ -430,7 +430,8 @@ private fun AddCoinsSheetContent(
             color = TextSecondary
         )
 
-        val hasCustomQr = !ownerConfig?.qrImagePath.isNullOrBlank()
+        val qrImageBase64 = ownerConfig?.qrImageBase64.orEmpty()
+        val hasCustomQr = qrImageBase64.isNotBlank()
         QrCodeCard(
             payload = qrPayload,
             subtitle = if (hasCustomQr) {
@@ -438,7 +439,7 @@ private fun AddCoinsSheetContent(
             } else {
                 "QR CODE ($seed) • Owner Editable"
             },
-            qrImagePath = ownerConfig?.qrImagePath.orEmpty()
+            qrImageBase64 = qrImageBase64
         )
 
         CopyableFieldRow(
@@ -693,13 +694,15 @@ private fun WithdrawSheetContent(
 }
 
 @Composable
-private fun WalletTransactionRow(tx: WalletTransactionEntity) {
+private fun WalletTransactionRow(tx: FirestoreTransaction) {
     val formatter = SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault())
-    val isCredit = tx.type == TransactionType.ADD_COINS ||
-        tx.type == TransactionType.PRIZE_WON ||
-        tx.type == TransactionType.REFUND
+    val txType = tx.typeEnum
+    val txStatus = tx.statusEnum
+    val isCredit = txType == TransactionType.ADD_COINS ||
+        txType == TransactionType.PRIZE_WON ||
+        txType == TransactionType.REFUND
 
-    val (badgeBg, badgeFg) = when (tx.status) {
+    val (badgeBg, badgeFg) = when (txStatus) {
         RequestStatus.APPROVED, RequestStatus.COMPLETED -> SuccessContainer to SuccessEmerald
         RequestStatus.PENDING -> WarmAmberContainer to FlameAmber
         RequestStatus.REJECTED -> DangerContainer to DangerRed
@@ -740,7 +743,7 @@ private fun WalletTransactionRow(tx: WalletTransactionEntity) {
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {
                         Text(
-                            text = "${tx.type.label} • ${tx.method}",
+                            text = "${txType.label} • ${tx.method}",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = TextPrimary
@@ -755,14 +758,14 @@ private fun WalletTransactionRow(tx: WalletTransactionEntity) {
 
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
-                        text = "${if (isCredit) "+" else "-"}${tx.amountCoins} Coins",
+                        text = "${if (isCredit) "+" else "-"}${tx.amountCoinsInt} Coins",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = if (isCredit) SuccessEmerald else FlameAmber
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     StatusBadge(
-                        text = tx.status.label.uppercase(),
+                        text = txStatus.label.uppercase(),
                         containerColor = badgeBg,
                         contentColor = badgeFg
                     )
@@ -786,11 +789,14 @@ private fun WalletTransactionRow(tx: WalletTransactionEntity) {
                 }
             }
 
-            Text(
-                text = formatter.format(Date(tx.createdAt)),
-                style = MaterialTheme.typography.labelSmall,
-                color = TextMuted
-            )
+            val createdMs = tx.createdAt?.toDate()?.time ?: 0L
+            if (createdMs > 0L) {
+                Text(
+                    text = formatter.format(Date(createdMs)),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextMuted
+                )
+            }
         }
     }
 }

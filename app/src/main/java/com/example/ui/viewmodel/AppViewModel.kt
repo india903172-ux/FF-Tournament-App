@@ -4,24 +4,26 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.data.AppDatabase
-import com.example.data.AppNotificationEntity
+import com.example.data.FirestorePaymentConfig
+import com.example.data.FirestoreRegistration
+import com.example.data.FirestoreTransaction
+import com.example.data.FirestoreUser
 import com.example.data.NotificationHelper
-import com.example.data.OwnerConfigEntity
-import com.example.data.RegistrationEntity
+import com.example.data.NotificationUiModel
 import com.example.data.SessionPreferences
 import com.example.data.TournamentCategory
 import com.example.data.TournamentRepository
 import com.example.data.TournamentStatus
 import com.example.data.TournamentUiModel
-import com.example.data.UserEntity
-import com.example.data.WalletTransactionEntity
+import com.example.data.UserProfileSnapshot
+import com.google.firebase.auth.FirebaseUser
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -35,101 +37,88 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val repository: TournamentRepository
 
     init {
-        val db = AppDatabase.getInstance(application)
         val prefs = SessionPreferences(application)
         val notifHelper = NotificationHelper(application)
-        repository = TournamentRepository(db.tournamentDao(), prefs, notifHelper)
-        viewModelScope.launch {
-            repository.ensureSeeded()
-            _isReady.value = true
-        }
+        repository = TournamentRepository(application, prefs, notifHelper)
     }
-
-    private val _isReady = MutableStateFlow(false)
-    val isReady: StateFlow<Boolean> = _isReady.asStateFlow()
 
     private val _isBusy = MutableStateFlow(false)
     val isBusy: StateFlow<Boolean> = _isBusy.asStateFlow()
 
-    private val _isAdminUnlocked = MutableStateFlow(false)
-    val isAdminUnlocked: StateFlow<Boolean> = _isAdminUnlocked.asStateFlow()
-
     private val _feedback = MutableSharedFlow<UiFeedback>(extraBufferCapacity = 4)
     val feedback = _feedback.asSharedFlow()
 
-    val currentUser: StateFlow<UserEntity?> = repository.currentUserFlow
+    val authUser: StateFlow<FirebaseUser?> = repository.authUserFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val isAdmin: StateFlow<Boolean> = repository.isAdminFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    val userProfileSnapshot: StateFlow<UserProfileSnapshot> = repository.currentUserSnapshotFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UserProfileSnapshot(isLoaded = false, user = null))
 
     val tournaments: StateFlow<List<TournamentUiModel>> = repository.tournamentsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val userTransactions: StateFlow<List<WalletTransactionEntity>> = repository.userTransactionsFlow
+    val userTransactions: StateFlow<List<FirestoreTransaction>> = repository.userTransactionsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val notifications: StateFlow<List<AppNotificationEntity>> = repository.userNotificationsFlow
+    val notifications: StateFlow<List<NotificationUiModel>> = repository.notificationsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val ownerConfig: StateFlow<OwnerConfigEntity?> = repository.ownerConfigFlow
+    val paymentConfig: StateFlow<FirestorePaymentConfig?> = repository.paymentConfigFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
-    val allUsers: StateFlow<List<UserEntity>> = repository.allUsersFlow
+    val allUsers: StateFlow<List<FirestoreUser>> = repository.allUsersFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val allTransactions: StateFlow<List<WalletTransactionEntity>> = repository.allTransactionsFlow
+    val allTransactions: StateFlow<List<FirestoreTransaction>> = repository.allTransactionsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val allRegistrations: StateFlow<List<RegistrationEntity>> = repository.allRegistrationsFlow
+    val allRegistrations: StateFlow<List<FirestoreRegistration>> = repository.allRegistrationsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    init {
+        viewModelScope.launch {
+            isAdmin.collectLatest { admin ->
+                if (admin) {
+                    repository.seedDefaultsIfAdmin()
+                }
+            }
+        }
+        viewModelScope.launch {
+            notifications.collectLatest { items ->
+                repository.notifyLocalForNewAlerts(items)
+            }
+        }
+    }
+
+    fun refreshAuth() {
+        repository.refreshAuth()
+    }
 
     fun hasNotificationPermission(): Boolean = repository.hasNotificationPermission()
 
-    fun signUp(phone: String, password: String, ffUid: String, ffName: String) {
+    fun saveUserProfile(phone: String, ffUid: String, ffName: String) {
         viewModelScope.launch {
             _isBusy.value = true
-            val res = repository.signUp(phone, password, ffUid, ffName)
+            val res = repository.saveUserProfile(phone, ffUid, ffName)
             _isBusy.value = false
             res.fold(
                 onSuccess = { user ->
-                    _feedback.tryEmit(UiFeedback.Success("Welcome ${user.ffName}! Account created with 0 Coins."))
+                    _feedback.tryEmit(UiFeedback.Success("Welcome ${user.ffName}! Cloud profile synced."))
                 },
                 onFailure = { err ->
-                    _feedback.tryEmit(UiFeedback.Error(err.message ?: "Sign up failed"))
+                    _feedback.tryEmit(UiFeedback.Error(err.message ?: "Failed to save profile"))
                 }
             )
-        }
-    }
-
-    fun login(phone: String, password: String) {
-        viewModelScope.launch {
-            _isBusy.value = true
-            val res = repository.login(phone, password)
-            _isBusy.value = false
-            res.fold(
-                onSuccess = { user ->
-                    _feedback.tryEmit(UiFeedback.Success("Logged in as ${user.ffName}"))
-                },
-                onFailure = { err ->
-                    _feedback.tryEmit(UiFeedback.Error(err.message ?: "Login failed"))
-                }
-            )
-        }
-    }
-
-    fun logout() {
-        viewModelScope.launch {
-            repository.logout()
-            _feedback.tryEmit(UiFeedback.Success("Logged out"))
         }
     }
 
     fun joinTournament(tournamentId: String) {
-        val user = currentUser.value ?: run {
-            _feedback.tryEmit(UiFeedback.Error("Please log in first"))
-            return
-        }
         viewModelScope.launch {
             _isBusy.value = true
-            val res = repository.joinTournament(tournamentId, user.id)
+            val res = repository.joinTournament(tournamentId)
             _isBusy.value = false
             res.fold(
                 onSuccess = { msg -> _feedback.tryEmit(UiFeedback.Success(msg)) },
@@ -139,10 +128,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun submitAddCoins(amountCoins: Int, utrRef: String) {
-        val user = currentUser.value ?: return
+        val user = userProfileSnapshot.value.user ?: run {
+            _feedback.tryEmit(UiFeedback.Error("Please complete your profile first"))
+            return
+        }
+        val upiId = paymentConfig.value?.upiId.orEmpty()
         viewModelScope.launch {
             _isBusy.value = true
-            val res = repository.submitAddCoinsRequest(user, amountCoins, utrRef)
+            val res = repository.submitAddCoinsRequest(user, amountCoins, utrRef, upiId)
             _isBusy.value = false
             res.fold(
                 onSuccess = { msg -> _feedback.tryEmit(UiFeedback.Success(msg)) },
@@ -152,10 +145,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun submitWithdraw(amountCoins: Int, method: String, destination: String) {
-        val user = currentUser.value ?: return
         viewModelScope.launch {
             _isBusy.value = true
-            val res = repository.submitWithdrawRequest(user.id, amountCoins, method, destination)
+            val res = repository.submitWithdrawRequest(amountCoins, method, destination)
             _isBusy.value = false
             res.fold(
                 onSuccess = { msg -> _feedback.tryEmit(UiFeedback.Success(msg)) },
@@ -164,28 +156,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun markNotificationsRead() {
-        val user = currentUser.value ?: return
+    fun markNotificationsRead(items: List<NotificationUiModel>) {
         viewModelScope.launch {
-            repository.markNotificationsRead(user.id)
+            repository.markNotificationsRead(items)
         }
-    }
-
-    fun unlockAdmin(inputKey: String, onSuccess: () -> Unit) {
-        viewModelScope.launch {
-            val valid = repository.verifyAdminKey(inputKey)
-            if (valid) {
-                _isAdminUnlocked.value = true
-                _feedback.tryEmit(UiFeedback.Success("Admin Panel unlocked"))
-                onSuccess()
-            } else {
-                _feedback.tryEmit(UiFeedback.Error("Invalid Admin Panel Control Key"))
-            }
-        }
-    }
-
-    fun lockAdmin() {
-        _isAdminUnlocked.value = false
     }
 
     fun adminPublishRoom(
@@ -213,7 +187,101 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun adminApproveAddCoins(txId: Long) {
+    fun adminCreateTournament(
+        category: TournamentCategory,
+        title: String,
+        mapName: String,
+        entryCoins: Int,
+        perKillCoins: Int,
+        booyahCoins: Int,
+        maxPlayers: Int,
+        scheduleText: String,
+        status: TournamentStatus,
+        joiningEnabled: Boolean,
+        roomId: String = "",
+        roomPassword: String = ""
+    ) {
+        viewModelScope.launch {
+            val res = repository.adminCreateTournament(
+                category = category,
+                title = title,
+                mapName = mapName,
+                entryCoins = entryCoins,
+                perKillCoins = perKillCoins,
+                booyahCoins = booyahCoins,
+                maxPlayers = maxPlayers,
+                scheduleText = scheduleText,
+                status = status,
+                joiningEnabled = joiningEnabled,
+                roomId = roomId,
+                roomPassword = roomPassword
+            )
+            res.fold(
+                onSuccess = { msg -> _feedback.tryEmit(UiFeedback.Success(msg)) },
+                onFailure = { err -> _feedback.tryEmit(UiFeedback.Error(err.message ?: "Create failed")) }
+            )
+        }
+    }
+
+    fun adminUpdateTournament(
+        tournamentId: String,
+        category: TournamentCategory,
+        title: String,
+        mapName: String,
+        entryCoins: Int,
+        perKillCoins: Int,
+        booyahCoins: Int,
+        maxPlayers: Int,
+        scheduleText: String,
+        status: TournamentStatus,
+        joiningEnabled: Boolean,
+        roomId: String,
+        roomPassword: String
+    ) {
+        viewModelScope.launch {
+            val res = repository.adminUpdateTournament(
+                tournamentId = tournamentId,
+                category = category,
+                title = title,
+                mapName = mapName,
+                entryCoins = entryCoins,
+                perKillCoins = perKillCoins,
+                booyahCoins = booyahCoins,
+                maxPlayers = maxPlayers,
+                scheduleText = scheduleText,
+                status = status,
+                joiningEnabled = joiningEnabled,
+                roomId = roomId,
+                roomPassword = roomPassword
+            )
+            res.fold(
+                onSuccess = { msg -> _feedback.tryEmit(UiFeedback.Success(msg)) },
+                onFailure = { err -> _feedback.tryEmit(UiFeedback.Error(err.message ?: "Update failed")) }
+            )
+        }
+    }
+
+    fun adminToggleTournamentJoining(tournamentId: String, enabled: Boolean) {
+        viewModelScope.launch {
+            val res = repository.adminToggleTournamentJoining(tournamentId, enabled)
+            res.fold(
+                onSuccess = { msg -> _feedback.tryEmit(UiFeedback.Success(msg)) },
+                onFailure = { err -> _feedback.tryEmit(UiFeedback.Error(err.message ?: "Toggle failed")) }
+            )
+        }
+    }
+
+    fun adminDeleteTournament(tournamentId: String) {
+        viewModelScope.launch {
+            val res = repository.adminDeleteTournament(tournamentId)
+            res.fold(
+                onSuccess = { msg -> _feedback.tryEmit(UiFeedback.Success(msg)) },
+                onFailure = { err -> _feedback.tryEmit(UiFeedback.Error(err.message ?: "Delete failed")) }
+            )
+        }
+    }
+
+    fun adminApproveAddCoins(txId: String) {
         viewModelScope.launch {
             val res = repository.adminApproveAddCoins(txId)
             res.fold(
@@ -223,7 +291,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun adminRejectAddCoins(txId: Long, reason: String) {
+    fun adminRejectAddCoins(txId: String, reason: String) {
         viewModelScope.launch {
             val res = repository.adminRejectAddCoins(txId, reason)
             res.fold(
@@ -233,7 +301,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun adminApproveWithdraw(txId: Long, payoutNote: String) {
+    fun adminApproveWithdraw(txId: String, payoutNote: String) {
         viewModelScope.launch {
             val res = repository.adminApproveWithdraw(txId, payoutNote)
             res.fold(
@@ -243,7 +311,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun adminRejectWithdraw(txId: Long, reason: String) {
+    fun adminRejectWithdraw(txId: String, reason: String) {
         viewModelScope.launch {
             val res = repository.adminRejectWithdraw(txId, reason)
             res.fold(
@@ -263,83 +331,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun adminCreateTournament(
-        category: TournamentCategory,
-        title: String,
-        entryCoins: Int,
-        perKillCoins: Int,
-        booyahCoins: Int,
-        maxPlayers: Int,
-        scheduleText: String,
-        status: TournamentStatus,
-        roomId: String = "",
-        roomPassword: String = ""
-    ) {
-        viewModelScope.launch {
-            val res = repository.adminCreateTournament(
-                category = category,
-                title = title,
-                entryCoins = entryCoins,
-                perKillCoins = perKillCoins,
-                booyahCoins = booyahCoins,
-                maxPlayers = maxPlayers,
-                scheduleText = scheduleText,
-                status = status,
-                roomId = roomId,
-                roomPassword = roomPassword
-            )
-            res.fold(
-                onSuccess = { msg -> _feedback.tryEmit(UiFeedback.Success(msg)) },
-                onFailure = { err -> _feedback.tryEmit(UiFeedback.Error(err.message ?: "Create failed")) }
-            )
-        }
-    }
-
-    fun adminUpdateTournament(
-        tournamentId: String,
-        category: TournamentCategory,
-        title: String,
-        entryCoins: Int,
-        perKillCoins: Int,
-        booyahCoins: Int,
-        maxPlayers: Int,
-        scheduleText: String,
-        status: TournamentStatus,
-        roomId: String,
-        roomPassword: String
-    ) {
-        viewModelScope.launch {
-            val res = repository.adminUpdateTournament(
-                tournamentId = tournamentId,
-                category = category,
-                title = title,
-                entryCoins = entryCoins,
-                perKillCoins = perKillCoins,
-                booyahCoins = booyahCoins,
-                maxPlayers = maxPlayers,
-                scheduleText = scheduleText,
-                status = status,
-                roomId = roomId,
-                roomPassword = roomPassword
-            )
-            res.fold(
-                onSuccess = { msg -> _feedback.tryEmit(UiFeedback.Success(msg)) },
-                onFailure = { err -> _feedback.tryEmit(UiFeedback.Error(err.message ?: "Update failed")) }
-            )
-        }
-    }
-
-    fun adminDeleteTournament(tournamentId: String) {
-        viewModelScope.launch {
-            val res = repository.adminDeleteTournament(tournamentId)
-            res.fold(
-                onSuccess = { msg -> _feedback.tryEmit(UiFeedback.Success(msg)) },
-                onFailure = { err -> _feedback.tryEmit(UiFeedback.Error(err.message ?: "Delete failed")) }
-            )
-        }
-    }
-
-    fun adminAdjustUserCoins(userId: Long, newCoins: Int, reason: String) {
+    fun adminAdjustUserCoins(userId: String, newCoins: Int, reason: String) {
         viewModelScope.launch {
             val res = repository.adminAdjustUserCoins(userId, newCoins, reason)
             res.fold(
@@ -349,9 +341,19 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun adminUpdatePaymentConfig(upiId: String, merchantName: String, qrSeed: String) {
+    fun adminUpdatePaymentConfig(
+        upiId: String,
+        merchantName: String,
+        qrSeed: String,
+        globalJoiningEnabled: Boolean
+    ) {
         viewModelScope.launch {
-            val res = repository.adminUpdateOwnerPaymentConfig(upiId, merchantName, qrSeed)
+            val res = repository.adminUpdateOwnerPaymentConfig(
+                upiId = upiId,
+                merchantName = merchantName,
+                qrSeed = qrSeed,
+                globalJoiningEnabled = globalJoiningEnabled
+            )
             res.fold(
                 onSuccess = { msg -> _feedback.tryEmit(UiFeedback.Success(msg)) },
                 onFailure = { err -> _feedback.tryEmit(UiFeedback.Error(err.message ?: "Update failed")) }
@@ -361,7 +363,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun adminUploadQrPhoto(uri: Uri) {
         viewModelScope.launch {
-            val res = repository.adminSaveQrPhotoFromUri(getApplication(), uri)
+            val res = repository.adminSaveQrPhotoFromUri(uri)
             res.fold(
                 onSuccess = { msg -> _feedback.tryEmit(UiFeedback.Success(msg)) },
                 onFailure = { err -> _feedback.tryEmit(UiFeedback.Error(err.message ?: "QR upload failed")) }
@@ -379,12 +381,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun adminChangeControlKey(newKey: String) {
+    fun adminSendBroadcast(title: String, message: String) {
         viewModelScope.launch {
-            val res = repository.adminChangeControlKey(newKey)
+            val res = repository.adminSendBroadcastNotification(title, message)
             res.fold(
                 onSuccess = { msg -> _feedback.tryEmit(UiFeedback.Success(msg)) },
-                onFailure = { err -> _feedback.tryEmit(UiFeedback.Error(err.message ?: "Update failed")) }
+                onFailure = { err -> _feedback.tryEmit(UiFeedback.Error(err.message ?: "Broadcast failed")) }
             )
         }
     }
