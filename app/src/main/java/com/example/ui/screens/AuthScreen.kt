@@ -1,8 +1,7 @@
 package com.example.ui.screens
 
-import android.app.Activity
-import android.content.Context
 import android.util.Log
+import android.util.Patterns
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -24,18 +23,29 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudSync
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,17 +59,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.credentials.ClearCredentialStateRequest
-import androidx.credentials.CredentialManager
-import androidx.credentials.CustomCredential
-import androidx.credentials.GetCredentialRequest
-import androidx.credentials.exceptions.GetCredentialCancellationException
 import com.example.R
 import com.example.ui.theme.BurntOrangeContainer
 import com.example.ui.theme.CarbonSurface
@@ -70,47 +77,48 @@ import com.example.ui.theme.EmberOrange
 import com.example.ui.theme.FlameAmber
 import com.example.ui.theme.ObsidianBlack
 import com.example.ui.theme.SlateBorder
+import com.example.ui.theme.SuccessContainer
+import com.example.ui.theme.SuccessEmerald
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption
-import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
-import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
-import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 import com.google.firebase.Firebase
-import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
-import kotlinx.coroutines.withContext
 
 @Composable
 fun AuthScreen(
     onAuthSuccess: () -> Unit
 ) {
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
 
+    var isSignUpMode by remember { mutableStateOf(false) }
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var confirmPassword by remember { mutableStateOf("") }
+    var showPassword by remember { mutableStateOf(false) }
     var isLoading by remember { mutableStateOf(false) }
-    var isCheckingAutoSignIn by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var infoMessage by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
-        attemptAutoSignIn(
-            context = context,
-            credentialManager = credentialManager,
-            onAuthSuccess = {
-                isCheckingAutoSignIn = false
-                onAuthSuccess()
-            },
-            onUnauthenticated = {
-                isCheckingAutoSignIn = false
-            },
-            scope = scope
-        )
+        if (Firebase.auth.currentUser != null) {
+            onAuthSuccess()
+        }
     }
+
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = EmberOrange,
+        unfocusedBorderColor = SlateBorder,
+        focusedLabelColor = EmberOrange,
+        cursorColor = EmberOrange
+    )
+
+    val cleanEmail = email.trim()
+    val canSubmit = !isLoading &&
+        Patterns.EMAIL_ADDRESS.matcher(cleanEmail).matches() &&
+        password.length >= 6 &&
+        (!isSignUpMode || confirmPassword == password)
 
     Box(
         modifier = Modifier
@@ -170,7 +178,7 @@ fun AuthScreen(
                 textAlign = TextAlign.Center
             )
 
-            Spacer(modifier = Modifier.height(26.dp))
+            Spacer(modifier = Modifier.height(22.dp))
 
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -180,17 +188,17 @@ fun AuthScreen(
             ) {
                 Column(
                     modifier = Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = "ENTER THE ARENA",
+                        text = if (isSignUpMode) "CREATE ACCOUNT" else "ENTER THE ARENA",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         color = TextPrimary
                     )
                     Text(
-                        text = "Sign in with Google to sync your Free Fire UID, coin wallet, joined matches, and live Room ID alerts across devices.",
+                        text = "Sign in with Email & Password to sync your Free Fire UID, coin wallet, joined matches, and live Room ID alerts.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextSecondary,
                         textAlign = TextAlign.Center
@@ -217,6 +225,107 @@ fun AuthScreen(
                         )
                     }
 
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        FilterChip(
+                            selected = !isSignUpMode,
+                            onClick = {
+                                isSignUpMode = false
+                                errorMessage = null
+                                infoMessage = null
+                            },
+                            label = { Text("SIGN IN", fontWeight = FontWeight.Bold) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = EmberOrange,
+                                selectedLabelColor = ObsidianBlack,
+                                containerColor = ObsidianBlack,
+                                labelColor = TextSecondary
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .testTag("auth_mode_login")
+                        )
+                        FilterChip(
+                            selected = isSignUpMode,
+                            onClick = {
+                                isSignUpMode = true
+                                errorMessage = null
+                                infoMessage = null
+                            },
+                            label = { Text("REGISTER", fontWeight = FontWeight.Bold) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = EmberOrange,
+                                selectedLabelColor = ObsidianBlack,
+                                containerColor = ObsidianBlack,
+                                labelColor = TextSecondary
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .testTag("auth_mode_register")
+                        )
+                    }
+
+                    OutlinedTextField(
+                        value = email,
+                        onValueChange = { email = it },
+                        label = { Text("Email Address") },
+                        leadingIcon = { Icon(Icons.Filled.Email, contentDescription = null, tint = EmberOrange) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                        singleLine = true,
+                        colors = fieldColors,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("auth_email_input")
+                    )
+
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = { password = it },
+                        label = { Text("Password (min 6 chars)") },
+                        leadingIcon = { Icon(Icons.Filled.Lock, contentDescription = null, tint = EmberOrange) },
+                        visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                        trailingIcon = {
+                            IconButton(onClick = { showPassword = !showPassword }) {
+                                Icon(
+                                    imageVector = if (showPassword) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                    contentDescription = "Toggle password visibility",
+                                    tint = TextSecondary
+                                )
+                            }
+                        },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        singleLine = true,
+                        colors = fieldColors,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("auth_password_input")
+                    )
+
+                    if (isSignUpMode) {
+                        OutlinedTextField(
+                            value = confirmPassword,
+                            onValueChange = { confirmPassword = it },
+                            label = { Text("Confirm Password") },
+                            leadingIcon = { Icon(Icons.Filled.Lock, contentDescription = null, tint = EmberOrange) },
+                            visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                            singleLine = true,
+                            colors = fieldColors,
+                            supportingText = {
+                                if (confirmPassword.isNotEmpty() && confirmPassword != password) {
+                                    Text("Passwords do not match", color = DangerRed)
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("auth_confirm_password_input")
+                        )
+                    }
+
                     if (errorMessage != null) {
                         Surface(
                             color = DangerContainer,
@@ -232,28 +341,48 @@ fun AuthScreen(
                         }
                     }
 
+                    if (infoMessage != null) {
+                        Surface(
+                            color = SuccessContainer,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = infoMessage!!,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = SuccessEmerald,
+                                modifier = Modifier.padding(12.dp)
+                            )
+                        }
+                    }
+
                     Button(
                         onClick = {
                             errorMessage = null
+                            infoMessage = null
                             isLoading = true
-                            onGoogleSignInClicked(
-                                context = context,
-                                credentialManager = credentialManager,
-                                onAuthSuccess = {
+                            scope.launch {
+                                try {
+                                    if (isSignUpMode) {
+                                        val result = Firebase.auth
+                                            .createUserWithEmailAndPassword(cleanEmail, password)
+                                            .await()
+                                        runCatching { result.user?.sendEmailVerification()?.await() }
+                                    } else {
+                                        Firebase.auth
+                                            .signInWithEmailAndPassword(cleanEmail, password)
+                                            .await()
+                                    }
                                     isLoading = false
                                     onAuthSuccess()
-                                },
-                                onAuthError = { msg ->
+                                } catch (e: Exception) {
+                                    Log.e("Auth", "Email/Password auth failed", e)
                                     isLoading = false
-                                    errorMessage = msg
-                                },
-                                scope = scope,
-                                onAuthCancelled = {
-                                    isLoading = false
+                                    errorMessage = e.localizedMessage ?: "Authentication failed"
                                 }
-                            )
+                            }
                         },
-                        enabled = !isLoading && !isCheckingAutoSignIn,
+                        enabled = canSubmit,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = EmberOrange,
                             contentColor = ObsidianBlack
@@ -263,9 +392,9 @@ fun AuthScreen(
                             .fillMaxWidth()
                             .height(54.dp)
                             .minimumInteractiveComponentSize()
-                            .testTag("google_sign_in_button")
+                            .testTag("auth_submit_button")
                     ) {
-                        if (isLoading || isCheckingAutoSignIn) {
+                        if (isLoading) {
                             CircularProgressIndicator(
                                 color = ObsidianBlack,
                                 modifier = Modifier.size(22.dp),
@@ -273,15 +402,38 @@ fun AuthScreen(
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
-                                text = if (isCheckingAutoSignIn) "CHECKING SESSION..." else "SIGNING IN...",
+                                text = if (isSignUpMode) "CREATING ACCOUNT..." else "SIGNING IN...",
                                 fontWeight = FontWeight.Bold
                             )
                         } else {
                             Text(
-                                text = "SIGN IN WITH GOOGLE",
+                                text = if (isSignUpMode) "CREATE ACCOUNT" else "SIGN IN WITH EMAIL",
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold
                             )
+                        }
+                    }
+
+                    if (!isSignUpMode) {
+                        TextButton(
+                            onClick = {
+                                if (!Patterns.EMAIL_ADDRESS.matcher(cleanEmail).matches()) {
+                                    errorMessage = "Enter your email address first to reset password"
+                                } else {
+                                    errorMessage = null
+                                    scope.launch {
+                                        try {
+                                            Firebase.auth.sendPasswordResetEmail(cleanEmail).await()
+                                            infoMessage = "Password reset link sent to $cleanEmail"
+                                        } catch (e: Exception) {
+                                            errorMessage = e.localizedMessage ?: "Could not send reset email"
+                                        }
+                                    }
+                                }
+                            },
+                            modifier = Modifier.testTag("forgot_password_button")
+                        ) {
+                            Text("Forgot Password?", color = FlameAmber)
                         }
                     }
                 }
@@ -322,102 +474,14 @@ private fun FeatureChipCard(
     }
 }
 
-fun attemptAutoSignIn(
-    context: Context,
-    credentialManager: CredentialManager,
-    onAuthSuccess: () -> Unit,
-    onUnauthenticated: () -> Unit,
-    scope: CoroutineScope
-) {
-    if (Firebase.auth.currentUser != null) {
-        onAuthSuccess()
-        return
-    }
-    val clientId = try {
-        context.getString(R.string.default_web_client_id)
-    } catch (_: Exception) {
-        onUnauthenticated()
-        return
-    }
-    val googleIdOption = GetGoogleIdOption.Builder()
-        .setFilterByAuthorizedAccounts(true)
-        .setServerClientId(clientId)
-        .setAutoSelectEnabled(true)
-        .build()
-    val request = GetCredentialRequest.Builder()
-        .addCredentialOption(googleIdOption)
-        .build()
-    scope.launch {
-        try {
-            val cred = credentialManager.getCredential(context, request).credential
-            if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-                val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-                Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
-                onAuthSuccess()
-            } else {
-                onUnauthenticated()
-            }
-        } catch (_: Exception) {
-            onUnauthenticated()
-        }
-    }
-}
-
-fun onGoogleSignInClicked(
-    context: Context,
-    credentialManager: CredentialManager,
-    onAuthSuccess: () -> Unit,
-    onAuthError: (String) -> Unit,
-    scope: CoroutineScope,
-    onAuthCancelled: () -> Unit = {}
-) {
-    val clientId = try {
-        context.getString(R.string.default_web_client_id)
-    } catch (_: Exception) {
-        onAuthError("Google Sign-In configuration missing: default_web_client_id not found")
-        return
-    }
-    val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
-    val request = GetCredentialRequest.Builder()
-        .addCredentialOption(signInOption)
-        .build()
-    scope.launch {
-        try {
-            val activity = context as? Activity
-                ?: throw IllegalStateException("Activity context required for Google Sign-In")
-            val cred = credentialManager.getCredential(activity, request).credential
-            if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-                val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-                Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
-                onAuthSuccess()
-            } else {
-                onAuthError("Unexpected credential type")
-            }
-        } catch (e: GetCredentialCancellationException) {
-            Log.w("Auth", "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
-            onAuthCancelled()
-        } catch (e: Exception) {
-            Log.e("Auth", "Google Sign-In failed", e)
-            onAuthError(e.localizedMessage ?: "Sign in failed")
-        }
-    }
-}
-
+/*
+ * Google Sign-In via Credential Manager is temporarily disabled so builds succeed
+ * even when google-services.json (and generated web client ID resources) are omitted in CI.
+ * Email/Password authentication above is used instead.
+ */
 fun signOutFromFirebase(
-    credentialManager: CredentialManager,
-    scope: CoroutineScope,
     onSignOutComplete: () -> Unit = {}
 ) {
-    scope.launch {
-        withContext(NonCancellable) {
-            try {
-                credentialManager.clearCredentialState(ClearCredentialStateRequest())
-            } catch (e: Exception) {
-                Log.w("Auth", "Failed to clear credential state: ${e.message}")
-            } finally {
-                Firebase.auth.signOut()
-                onSignOutComplete()
-            }
-        }
-    }
+    Firebase.auth.signOut()
+    onSignOutComplete()
 }

@@ -50,16 +50,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.FirestorePaymentConfig
@@ -117,10 +114,6 @@ class MainActivity : ComponentActivity() {
 fun FreeFireTournamentApp(
     viewModel: AppViewModel = viewModel()
 ) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
-
     val authUser by viewModel.authUser.collectAsStateWithLifecycle()
     val isAdmin by viewModel.isAdmin.collectAsStateWithLifecycle()
     val profileSnapshot by viewModel.userProfileSnapshot.collectAsStateWithLifecycle()
@@ -179,8 +172,6 @@ fun FreeFireTournamentApp(
         showAdminScreen = false
         currentTab = ArenaTab.TOURNAMENTS
         signOutFromFirebase(
-            credentialManager = credentialManager,
-            scope = scope,
             onSignOutComplete = { viewModel.refreshAuth() }
         )
     }
