@@ -80,14 +80,26 @@ import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.WarmAmberContainer
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.ui.text.input.KeyboardType
+import com.example.data.OwnerConfigEntity
+import com.example.ui.components.QrCodeCard
+
 @Composable
 fun HomeScreen(
     user: UserEntity,
     tournaments: List<TournamentUiModel>,
     unreadNotificationsCount: Int,
+    ownerConfig: OwnerConfigEntity? = null,
     onOpenWallet: () -> Unit,
     onOpenMyMatches: () -> Unit,
-    onJoinTournament: (String) -> Unit
+    onJoinTournament: (String) -> Unit,
+    onSubmitAddCoins: (Int, String) -> Unit = { _, _ -> }
 ) {
     var selectedCategory by remember { mutableStateOf(TournamentCategory.BATTLE_ROYALE) }
     var pendingJoinModel by remember { mutableStateOf<TournamentUiModel?>(null) }
@@ -192,25 +204,42 @@ fun HomeScreen(
 
     pendingJoinModel?.let { model ->
         val t = model.tournament
+        val needsCoins = user.walletCoins < t.entryCoins
+        var showQrPayment by remember(t.id, needsCoins) { mutableStateOf(needsCoins) }
+        var utrInput by remember(t.id) { mutableStateOf("") }
+        var addAmountText by remember(t.id) {
+            mutableStateOf((t.entryCoins - user.walletCoins).coerceAtLeast(10).toString())
+        }
+        val upiId = ownerConfig?.upiId ?: "ffarena.owner@okaxis"
+        val merchantName = ownerConfig?.merchantName ?: "Free Fire Tournament"
+        val qrSeed = ownerConfig?.qrSeed ?: "TIGER-ARENA-QR-001"
+        val qrImagePath = ownerConfig?.qrImagePath.orEmpty()
+        val amountForQr = (addAmountText.toIntOrNull() ?: t.entryCoins).coerceAtLeast(10)
+        val qrPayload = "upi://pay?pa=$upiId&pn=$merchantName&am=$amountForQr&cu=INR&tn=$qrSeed"
+
         AlertDialog(
             onDismissRequest = { pendingJoinModel = null },
             containerColor = CharcoalCard,
             title = {
                 Text(
-                    text = "Confirm Solo Entry",
+                    text = "Join Match • Solo Entry",
                     style = MaterialTheme.typography.titleLarge,
                     color = TextPrimary
                 )
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     Text(
                         text = "${t.category.displayName} • ${t.title}",
                         style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
                         color = FlameAmber
                     )
                     Text(
-                        text = "Entry Fee: ${t.entryCoins} Coins (₹${t.entryCoins}) will be deducted from your wallet (${user.walletCoins} Coins available).",
+                        text = "Entry Fee: ${t.entryCoins} Coins (₹${t.entryCoins})  •  Available: ${user.walletCoins} Coins",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextPrimary
                     )
@@ -219,6 +248,117 @@ fun HomeScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextSecondary
                     )
+
+                    Surface(
+                        color = ObsidianBlack,
+                        shape = RoundedCornerShape(12.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, SlateBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Filled.QrCode2,
+                                        contentDescription = null,
+                                        tint = EmberOrange,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = if (needsCoins) "Pay via Owner UPI / QR" else "Owner UPI & QR Details",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = FlameAmber
+                                    )
+                                }
+                                TextButton(
+                                    onClick = { showQrPayment = !showQrPayment },
+                                    modifier = Modifier.testTag("join_toggle_qr_button")
+                                ) {
+                                    Text(
+                                        text = if (showQrPayment) "Hide" else "Show QR",
+                                        color = EmberOrange
+                                    )
+                                }
+                            }
+
+                            if (showQrPayment) {
+                                QrCodeCard(
+                                    payload = qrPayload,
+                                    subtitle = if (qrImagePath.isNotBlank()) "SCAN OWNER QR • $merchantName" else "UPI QR • $qrSeed",
+                                    qrImagePath = qrImagePath,
+                                    qrSize = 148.dp
+                                )
+                                CopyableFieldRow(
+                                    label = "Owner UPI ID",
+                                    value = upiId,
+                                    testTag = "join_copy_owner_upi"
+                                )
+                                if (needsCoins) {
+                                    Text(
+                                        text = "You need ${t.entryCoins - user.walletCoins} more Coins. Pay via QR/UPI (min 10 Coins) and submit UTR below:",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = FlameAmber
+                                    )
+                                    OutlinedTextField(
+                                        value = addAmountText,
+                                        onValueChange = { input -> addAmountText = input.filter { it.isDigit() }.take(5) },
+                                        label = { Text("Coins Paid (Min 10)") },
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        singleLine = true,
+                                        colors = OutlinedTextFieldDefaults.colors(
+                                            focusedBorderColor = EmberOrange,
+                                            unfocusedBorderColor = SlateBorder,
+                                            focusedLabelColor = EmberOrange
+                                        ),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("join_add_amount_input")
+                                    )
+                                    OutlinedTextField(
+                                        value = utrInput,
+                                        onValueChange = { utrInput = it },
+                                        label = { Text("UTR / Reference ID") },
+                                        singleLine = true,
+                                        colors = OutlinedTextFieldDefaults.colors(
+                                            focusedBorderColor = EmberOrange,
+                                            unfocusedBorderColor = SlateBorder,
+                                            focusedLabelColor = EmberOrange
+                                        ),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("join_utr_input")
+                                    )
+                                    Button(
+                                        onClick = {
+                                            val amt = addAmountText.toIntOrNull() ?: 0
+                                            onSubmitAddCoins(amt, utrInput)
+                                            pendingJoinModel = null
+                                        },
+                                        enabled = (addAmountText.toIntOrNull() ?: 0) >= 10 && utrInput.trim().length >= 4,
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = SuccessContainer,
+                                            contentColor = SuccessEmerald
+                                        ),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("join_submit_utr_button")
+                                    ) {
+                                        Text("SUBMIT PAYMENT REQUEST", fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             },
             confirmButton = {

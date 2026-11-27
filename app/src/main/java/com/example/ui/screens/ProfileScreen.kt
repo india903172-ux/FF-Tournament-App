@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -35,7 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.data.UserEntity
+import com.example.data.UserProfile
 import com.example.ui.components.CopyableFieldRow
 import com.example.ui.components.StatusBadge
 import com.example.ui.components.TigerLogoAvatar
@@ -54,10 +53,11 @@ import com.example.ui.theme.WarmAmberContainer
 
 @Composable
 fun ProfileScreen(
-    user: UserEntity,
+    user: UserProfile,
+    isAdmin: Boolean,
     hasNotificationPermission: Boolean,
     onRequestNotificationPermission: () -> Unit,
-    onOpenAdminPrompt: () -> Unit,
+    onOpenAdminPanel: () -> Unit,
     onLogout: () -> Unit
 ) {
     Box(
@@ -96,11 +96,18 @@ fun ProfileScreen(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = TextSecondary
                             )
+                            if (user.email.isNotBlank()) {
+                                Text(
+                                    text = user.email,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TextSecondary
+                                )
+                            }
                             Spacer(modifier = Modifier.height(6.dp))
                             StatusBadge(
-                                text = "VERIFIED SOLO PLAYER",
-                                containerColor = BurntOrangeContainer,
-                                contentColor = FlameAmber
+                                text = if (isAdmin) "VERIFIED ADMIN & PLAYER" else "VERIFIED GOOGLE PLAYER",
+                                containerColor = if (isAdmin) SuccessContainer else BurntOrangeContainer,
+                                contentColor = if (isAdmin) SuccessEmerald else FlameAmber
                             )
                         }
                     }
@@ -143,7 +150,7 @@ fun ProfileScreen(
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "Offline Room Push Alerts",
+                                    text = "Room Push Alerts",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = TextPrimary
@@ -157,7 +164,7 @@ fun ProfileScreen(
                         }
 
                         Text(
-                            text = "When Admin enters Room ID & Password, you receive an instant offline push notification directly in your phone notification panel.",
+                            text = "When Admin publishes a Room ID & Password in Firestore, it syncs in real time and appears in your Alerts & notification panel.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = TextSecondary
                         )
@@ -203,32 +210,34 @@ fun ProfileScreen(
                                 color = TextPrimary
                             )
                         }
-                        RuleBullet("1 Account per Phone Number (No OTP / Email / Google)")
+                        RuleBullet("Cloud-synced Google account & Firestore Coin Wallet")
                         RuleBullet("1 Coin = ₹1  •  Starts with 0 Coins")
                         RuleBullet("Min Add: 10 Coins (UPI / QR)  •  Min Withdraw: 50 Coins")
                         RuleBullet("Withdraw Options: Play Store Redeem Code & Paytm/UPI (24h Approval)")
-                        RuleBullet("Solo Only • Max 30 Players • Default slot stays Upcoming 8 PM until Admin edits")
+                        RuleBullet("Solo Only • Live Slot Count & Real-time Room Credentials")
                     }
                 }
             }
 
-            item {
-                Button(
-                    onClick = onOpenAdminPrompt,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = BurntOrangeContainer,
-                        contentColor = FlameAmber
-                    ),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp)
-                        .minimumInteractiveComponentSize()
-                        .testTag("profile_admin_button")
-                ) {
-                    Icon(Icons.Filled.AdminPanelSettings, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("OPEN ADMIN PANEL CONTROL", fontWeight = FontWeight.Bold)
+            if (isAdmin) {
+                item {
+                    Button(
+                        onClick = onOpenAdminPanel,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = BurntOrangeContainer,
+                            contentColor = FlameAmber
+                        ),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .minimumInteractiveComponentSize()
+                            .testTag("profile_admin_button")
+                    ) {
+                        Icon(Icons.Filled.AdminPanelSettings, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("OPEN ADMIN PANEL CONTROL", fontWeight = FontWeight.Bold)
+                    }
                 }
             }
 

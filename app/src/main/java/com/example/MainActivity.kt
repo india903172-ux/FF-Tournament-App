@@ -202,12 +202,18 @@ fun FreeFireTournamentApp(
                         ownerConfig = ownerConfig,
                         onPublishRoom = viewModel::adminPublishRoom,
                         onResetRoom = viewModel::adminResetRoom,
+                        onCreateTournament = viewModel::adminCreateTournament,
+                        onUpdateTournament = viewModel::adminUpdateTournament,
+                        onDeleteTournament = viewModel::adminDeleteTournament,
                         onApproveAddCoins = viewModel::adminApproveAddCoins,
                         onRejectAddCoins = viewModel::adminRejectAddCoins,
                         onApproveWithdraw = viewModel::adminApproveWithdraw,
                         onRejectWithdraw = viewModel::adminRejectWithdraw,
                         onAwardPrize = viewModel::adminAwardPrize,
+                        onAdjustUserCoins = viewModel::adminAdjustUserCoins,
                         onUpdatePaymentConfig = viewModel::adminUpdatePaymentConfig,
+                        onUploadQrPhoto = viewModel::adminUploadQrPhoto,
+                        onClearQrPhoto = viewModel::adminClearQrPhoto,
                         onChangeControlKey = viewModel::adminChangeControlKey,
                         onExitAdmin = {
                             showAdminScreen = false
@@ -418,9 +424,11 @@ private fun ArenaTabContent(
             user = user,
             tournaments = tournaments,
             unreadNotificationsCount = unreadCount,
+            ownerConfig = ownerConfig,
             onOpenWallet = { onSelectTab(ArenaTab.WALLET) },
             onOpenMyMatches = { onSelectTab(ArenaTab.MY_MATCHES) },
-            onJoinTournament = onJoinTournament
+            onJoinTournament = onJoinTournament,
+            onSubmitAddCoins = onSubmitAddCoins
         )
         ArenaTab.MY_MATCHES -> MyMatchesScreen(
             joinedTournaments = joinedTournaments,

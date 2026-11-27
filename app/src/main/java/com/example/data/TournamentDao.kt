@@ -36,6 +36,9 @@ interface TournamentDao {
     @Query("UPDATE users SET walletCoins = walletCoins + :coins, totalWinningsCoins = totalWinningsCoins + :coins WHERE id = :userId")
     suspend fun creditWinningCoins(userId: Long, coins: Int)
 
+    @Query("UPDATE users SET walletCoins = :newCoins WHERE id = :userId")
+    suspend fun setUserCoins(userId: Long, newCoins: Int)
+
     // Tournaments
     @Query("SELECT * FROM tournaments ORDER BY sortOrder ASC")
     fun observeAllTournaments(): Flow<List<TournamentEntity>>
@@ -46,11 +49,29 @@ interface TournamentDao {
     @Query("SELECT COUNT(*) FROM tournaments")
     suspend fun getTournamentCount(): Int
 
+    @Query("SELECT COALESCE(MAX(sortOrder), 0) FROM tournaments")
+    suspend fun getMaxTournamentSortOrder(): Int
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertTournaments(tournaments: List<TournamentEntity>)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertTournament(tournament: TournamentEntity)
+
     @Update
     suspend fun updateTournament(tournament: TournamentEntity)
+
+    @Query("DELETE FROM tournaments WHERE id = :tournamentId")
+    suspend fun deleteTournamentById(tournamentId: String)
+
+    @Query("DELETE FROM registrations WHERE tournamentId = :tournamentId")
+    suspend fun deleteRegistrationsForTournament(tournamentId: String)
+
+    @Transaction
+    suspend fun deleteTournamentAndRegistrations(tournamentId: String) {
+        deleteRegistrationsForTournament(tournamentId)
+        deleteTournamentById(tournamentId)
+    }
 
     // Registrations
     @Query("SELECT * FROM registrations ORDER BY joinedAt DESC")

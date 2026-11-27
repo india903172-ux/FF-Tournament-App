@@ -1,6 +1,7 @@
 package com.example.ui.viewmodel
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.AppDatabase
@@ -9,6 +10,7 @@ import com.example.data.NotificationHelper
 import com.example.data.OwnerConfigEntity
 import com.example.data.RegistrationEntity
 import com.example.data.SessionPreferences
+import com.example.data.TournamentCategory
 import com.example.data.TournamentRepository
 import com.example.data.TournamentStatus
 import com.example.data.TournamentUiModel
@@ -261,12 +263,118 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun adminCreateTournament(
+        category: TournamentCategory,
+        title: String,
+        entryCoins: Int,
+        perKillCoins: Int,
+        booyahCoins: Int,
+        maxPlayers: Int,
+        scheduleText: String,
+        status: TournamentStatus,
+        roomId: String = "",
+        roomPassword: String = ""
+    ) {
+        viewModelScope.launch {
+            val res = repository.adminCreateTournament(
+                category = category,
+                title = title,
+                entryCoins = entryCoins,
+                perKillCoins = perKillCoins,
+                booyahCoins = booyahCoins,
+                maxPlayers = maxPlayers,
+                scheduleText = scheduleText,
+                status = status,
+                roomId = roomId,
+                roomPassword = roomPassword
+            )
+            res.fold(
+                onSuccess = { msg -> _feedback.tryEmit(UiFeedback.Success(msg)) },
+                onFailure = { err -> _feedback.tryEmit(UiFeedback.Error(err.message ?: "Create failed")) }
+            )
+        }
+    }
+
+    fun adminUpdateTournament(
+        tournamentId: String,
+        category: TournamentCategory,
+        title: String,
+        entryCoins: Int,
+        perKillCoins: Int,
+        booyahCoins: Int,
+        maxPlayers: Int,
+        scheduleText: String,
+        status: TournamentStatus,
+        roomId: String,
+        roomPassword: String
+    ) {
+        viewModelScope.launch {
+            val res = repository.adminUpdateTournament(
+                tournamentId = tournamentId,
+                category = category,
+                title = title,
+                entryCoins = entryCoins,
+                perKillCoins = perKillCoins,
+                booyahCoins = booyahCoins,
+                maxPlayers = maxPlayers,
+                scheduleText = scheduleText,
+                status = status,
+                roomId = roomId,
+                roomPassword = roomPassword
+            )
+            res.fold(
+                onSuccess = { msg -> _feedback.tryEmit(UiFeedback.Success(msg)) },
+                onFailure = { err -> _feedback.tryEmit(UiFeedback.Error(err.message ?: "Update failed")) }
+            )
+        }
+    }
+
+    fun adminDeleteTournament(tournamentId: String) {
+        viewModelScope.launch {
+            val res = repository.adminDeleteTournament(tournamentId)
+            res.fold(
+                onSuccess = { msg -> _feedback.tryEmit(UiFeedback.Success(msg)) },
+                onFailure = { err -> _feedback.tryEmit(UiFeedback.Error(err.message ?: "Delete failed")) }
+            )
+        }
+    }
+
+    fun adminAdjustUserCoins(userId: Long, newCoins: Int, reason: String) {
+        viewModelScope.launch {
+            val res = repository.adminAdjustUserCoins(userId, newCoins, reason)
+            res.fold(
+                onSuccess = { msg -> _feedback.tryEmit(UiFeedback.Success(msg)) },
+                onFailure = { err -> _feedback.tryEmit(UiFeedback.Error(err.message ?: "Coin update failed")) }
+            )
+        }
+    }
+
     fun adminUpdatePaymentConfig(upiId: String, merchantName: String, qrSeed: String) {
         viewModelScope.launch {
             val res = repository.adminUpdateOwnerPaymentConfig(upiId, merchantName, qrSeed)
             res.fold(
                 onSuccess = { msg -> _feedback.tryEmit(UiFeedback.Success(msg)) },
                 onFailure = { err -> _feedback.tryEmit(UiFeedback.Error(err.message ?: "Update failed")) }
+            )
+        }
+    }
+
+    fun adminUploadQrPhoto(uri: Uri) {
+        viewModelScope.launch {
+            val res = repository.adminSaveQrPhotoFromUri(getApplication(), uri)
+            res.fold(
+                onSuccess = { msg -> _feedback.tryEmit(UiFeedback.Success(msg)) },
+                onFailure = { err -> _feedback.tryEmit(UiFeedback.Error(err.message ?: "QR upload failed")) }
+            )
+        }
+    }
+
+    fun adminClearQrPhoto() {
+        viewModelScope.launch {
+            val res = repository.adminClearQrPhoto()
+            res.fold(
+                onSuccess = { msg -> _feedback.tryEmit(UiFeedback.Success(msg)) },
+                onFailure = { err -> _feedback.tryEmit(UiFeedback.Error(err.message ?: "Reset failed")) }
             )
         }
     }

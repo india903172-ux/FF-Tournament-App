@@ -9,24 +9,35 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "ff_arena_session")
+private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "ff_arena_prefs")
 
 class SessionPreferences(private val context: Context) {
-    private val loggedInUserIdKey = longPreferencesKey("logged_in_user_id")
+    private val lastNotifReadAtKey = longPreferencesKey("last_notif_read_at_ms")
+    private val lastPushShownAtKey = longPreferencesKey("last_push_shown_at_ms")
 
-    val loggedInUserId: Flow<Long?> = context.dataStore.data.map { prefs ->
-        prefs[loggedInUserIdKey]
+    val lastNotifReadAtMs: Flow<Long> = context.dataStore.data.map { prefs ->
+        prefs[lastNotifReadAtKey] ?: 0L
     }
 
-    suspend fun setLoggedInUserId(userId: Long) {
+    val lastPushShownAtMs: Flow<Long> = context.dataStore.data.map { prefs ->
+        prefs[lastPushShownAtKey] ?: 0L
+    }
+
+    suspend fun setLastNotifReadAtMs(timestampMs: Long) {
         context.dataStore.edit { prefs ->
-            prefs[loggedInUserIdKey] = userId
+            val current = prefs[lastNotifReadAtKey] ?: 0L
+            if (timestampMs > current) {
+                prefs[lastNotifReadAtKey] = timestampMs
+            }
         }
     }
 
-    suspend fun clearSession() {
+    suspend fun setLastPushShownAtMs(timestampMs: Long) {
         context.dataStore.edit { prefs ->
-            prefs.remove(loggedInUserIdKey)
+            val current = prefs[lastPushShownAtKey] ?: 0L
+            if (timestampMs > current) {
+                prefs[lastPushShownAtKey] = timestampMs
+            }
         }
     }
 }

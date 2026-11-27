@@ -3,6 +3,7 @@ package com.example.ui.components
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.graphics.BitmapFactory
 import android.widget.Toast
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -50,6 +51,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -69,6 +71,7 @@ import com.example.ui.theme.ObsidianBlack
 import com.example.ui.theme.SlateBorder
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import java.io.File
 import java.security.MessageDigest
 
 @Composable
@@ -230,10 +233,26 @@ fun copyTextToClipboard(context: Context, label: String, text: String) {
 fun QrCodeCard(
     payload: String,
     subtitle: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    qrImagePath: String = "",
+    qrSize: Dp = 168.dp
 ) {
+    val customBitmap = remember(qrImagePath) {
+        if (qrImagePath.isNotBlank()) {
+            val file = File(qrImagePath)
+            if (file.exists()) {
+                BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap()
+            } else {
+                null
+            }
+        } else {
+            null
+        }
+    }
     val gridSize = 21
-    val matrix = remember(payload) { buildDeterministicQrMatrix(payload, gridSize) }
+    val matrix = remember(payload, customBitmap) {
+        if (customBitmap == null) buildDeterministicQrMatrix(payload, gridSize) else null
+    }
 
     Surface(
         modifier = modifier,
@@ -245,16 +264,27 @@ fun QrCodeCard(
             modifier = Modifier.padding(14.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Canvas(modifier = Modifier.size(168.dp)) {
-                val cell = size.width / gridSize
-                for (r in 0 until gridSize) {
-                    for (c in 0 until gridSize) {
-                        if (matrix[r][c]) {
-                            drawRect(
-                                color = Color(0xFF090A0E),
-                                topLeft = Offset(c * cell, r * cell),
-                                size = Size(cell + 0.5f, cell + 0.5f)
-                            )
+            if (customBitmap != null) {
+                Image(
+                    bitmap = customBitmap,
+                    contentDescription = "Owner Payment QR Code",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .size(qrSize)
+                        .clip(RoundedCornerShape(8.dp))
+                )
+            } else if (matrix != null) {
+                Canvas(modifier = Modifier.size(qrSize)) {
+                    val cell = size.width / gridSize
+                    for (r in 0 until gridSize) {
+                        for (c in 0 until gridSize) {
+                            if (matrix[r][c]) {
+                                drawRect(
+                                    color = Color(0xFF090A0E),
+                                    topLeft = Offset(c * cell, r * cell),
+                                    size = Size(cell + 0.5f, cell + 0.5f)
+                                )
+                            }
                         }
                     }
                 }

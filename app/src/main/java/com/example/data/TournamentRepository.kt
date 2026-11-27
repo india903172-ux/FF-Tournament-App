@@ -1,10 +1,18 @@
 package com.example.data
 
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
 
 class TournamentRepository(
     private val dao: TournamentDao,
@@ -337,6 +345,132 @@ class TournamentRepository(
         return Result.success("Credited $coins Prize Coins to ${user.ffName} ($phone)")
     }
 
+    suspend fun adminCreateTournament(
+        category: TournamentCategory,
+        title: String,
+        entryCoins: Int,
+        perKillCoins: Int,
+        booyahCoins: Int,
+        maxPlayers: Int,
+        scheduleText: String,
+        status: TournamentStatus,
+        roomId: String = "",
+        roomPassword: String = ""
+    ): Result<String> {
+        val cleanTitle = title.trim()
+        if (cleanTitle.length < 3) {
+            return Result.failure(IllegalArgumentException("Match title must be at least 3 characters"))
+        }
+        if (entryCoins < 0 || perKillCoins < 0 || booyahCoins <= 0) {
+            return Result.failure(IllegalArgumentException("Check entry fee and prize coin amounts"))
+        }
+        if (maxPlayers !in 2..100) {
+            return Result.failure(IllegalArgumentException("Max players must be between 2 and 100"))
+        }
+        val nextSortOrder = dao.getMaxTournamentSortOrder() + 1
+        val cleanSchedule = scheduleText.trim().ifBlank { status.label }
+        val newTournament = TournamentEntity(
+            id = "t_${System.currentTimeMillis()}",
+            category = category,
+            title = cleanTitle,
+            entryCoins = entryCoins,
+            perKillCoins = perKillCoins,
+            booyahCoins = booyahCoins,
+            maxPlayers = maxPlayers,
+            scheduleText = cleanSchedule,
+            status = status,
+            roomId = roomId.trim(),
+            roomPassword = roomPassword.trim(),
+            roomUpdatedAt = if (roomId.isNotBlank() && roomPassword.isNotBlank()) System.currentTimeMillis() else null,
+            sortOrder = nextSortOrder
+        )
+        dao.upsertTournament(newTournament)
+        return Result.success("Created tournament: $cleanTitle")
+    }
+
+    suspend fun adminUpdateTournament(
+        tournamentId: String,
+        category: TournamentCategory,
+        title: String,
+        entryCoins: Int,
+        perKillCoins: Int,
+        booyahCoins: Int,
+        maxPlayers: Int,
+        scheduleText: String,
+        status: TournamentStatus,
+        roomId: String,
+        roomPassword: String
+    ): Result<String> {
+        val existing = dao.getTournamentById(tournamentId)
+            ?: return Result.failure(IllegalStateException("Tournament not found"))
+        val cleanTitle = title.trim()
+        if (cleanTitle.length < 3) {
+            return Result.failure(IllegalArgumentException("Match title must be at least 3 characters"))
+        }
+        if (entryCoins < 0 || perKillCoins < 0 || booyahCoins <= 0) {
+            return Result.failure(IllegalArgumentException("Check entry fee and prize coin amounts"))
+        }
+        if (maxPlayers !in 2..100) {
+            return Result.failure(IllegalArgumentException("Max players must be between 2 and 100"))
+        }
+        val cleanRoomId = roomId.trim()
+        val cleanRoomPass = roomPassword.trim()
+        val roomChanged = cleanRoomId != existing.roomId || cleanRoomPass != existing.roomPassword
+        val updated = existing.copy(
+            category = category,
+            title = cleanTitle,
+            entryCoins = entryCoins,
+            perKillCoins = perKillCoins,
+            booyahCoins = booyahCoins,
+            maxPlayers = maxPlayers,
+            scheduleText = scheduleText.trim().ifBlank { status.label },
+            status = status,
+            roomId = cleanRoomId,
+            roomPassword = cleanRoomPass,
+            roomUpdatedAt = if (roomChanged && cleanRoomId.isNotBlank() && cleanRoomPass.isNotBlank()) {
+                System.currentTimeMillis()
+            } else {
+                existing.roomUpdatedAt
+            }
+        )
+        dao.updateTournament(updated)
+        return Result.success("Updated $cleanTitle")
+    }
+
+    suspend fun adminDeleteTournament(tournamentId: String): Result<String> {
+        val existing = dao.getTournamentById(tournamentId)
+            ?: return Result.failure(IllegalStateException("Tournament not found"))
+        dao.deleteTournamentAndRegistrations(tournamentId)
+        return Result.success("Deleted ${existing.title}")
+    }
+
+    suspend fun adminAdjustUserCoins(userId: Long, newCoins: Int, reason: String): Result<String> {
+        if (newCoins < 0) {
+            return Result.failure(IllegalArgumentException("Wallet coins cannot be negative"))
+        }
+        val user = dao.getUserById(userId)
+            ?: return Result.failure(IllegalStateException("Player not found"))
+        val delta = newCoins - user.walletCoins
+        dao.setUserCoins(userId, newCoins)
+        if (delta != 0) {
+            val cleanReason = reason.trim().ifBlank { "Admin balance adjustment" }
+            dao.insertTransaction(
+                WalletTransactionEntity(
+                    userId = user.id,
+                    userPhone = user.phoneNumber,
+                    userName = user.ffName,
+                    type = if (delta > 0) TransactionType.PRIZE_WON else TransactionType.ENTRY_FEE,
+                    amountCoins = kotlin.math.abs(delta),
+                    status = RequestStatus.COMPLETED,
+                    method = "Admin Adjustment",
+                    details = cleanReason,
+                    adminNote = "Adjusted by Admin ($newCoins Coins)"
+                )
+            )
+        }
+        return Result.success("Updated ${user.ffName}'s wallet to $newCoins Coins")
+    }
+
     suspend fun adminUpdateOwnerPaymentConfig(
         upiId: String,
         merchantName: String,
@@ -358,6 +492,58 @@ class TournamentRepository(
             )
         )
         return Result.success("Owner UPI & QR details updated!")
+    }
+
+    suspend fun adminSaveQrPhotoFromUri(context: Context, uri: Uri): Result<String> {
+        return withContext(Dispatchers.IO) {
+            try {
+                val inputStream = context.contentResolver.openInputStream(uri)
+                    ?: return@withContext Result.failure(IllegalStateException("Could not open selected image"))
+                val decoded = inputStream.use { BitmapFactory.decodeStream(it) }
+                    ?: return@withContext Result.failure(IllegalArgumentException("Selected file is not a valid image"))
+
+                val maxDim = 900
+                val scaled = if (decoded.width > maxDim || decoded.height > maxDim) {
+                    val ratio = minOf(maxDim.toFloat() / decoded.width, maxDim.toFloat() / decoded.height)
+                    val targetW = (decoded.width * ratio).toInt().coerceAtLeast(1)
+                    val targetH = (decoded.height * ratio).toInt().coerceAtLeast(1)
+                    Bitmap.createScaledBitmap(decoded, targetW, targetH, true).also {
+                        if (it !== decoded) decoded.recycle()
+                    }
+                } else {
+                    decoded
+                }
+
+                // Clean up older QR images in filesDir
+                context.filesDir.listFiles { file ->
+                    file.name.startsWith("owner_qr_") && file.name.endsWith(".jpg")
+                }?.forEach { it.delete() }
+
+                val outFile = File(context.filesDir, "owner_qr_${System.currentTimeMillis()}.jpg")
+                FileOutputStream(outFile).use { fos ->
+                    scaled.compress(Bitmap.CompressFormat.JPEG, 92, fos)
+                }
+                scaled.recycle()
+
+                val current = dao.getOwnerConfig() ?: OwnerConfigEntity(
+                    adminKeySalt = SecurityUtils.DEFAULT_ADMIN_KEY_SALT,
+                    adminKeyHash = SecurityUtils.DEFAULT_ADMIN_KEY_HASH
+                )
+                dao.upsertOwnerConfig(current.copy(qrImagePath = outFile.absolutePath))
+                Result.success("QR Code photo uploaded & saved!")
+            } catch (e: Exception) {
+                Result.failure(IllegalStateException(e.message ?: "Failed to save QR photo"))
+            }
+        }
+    }
+
+    suspend fun adminClearQrPhoto(): Result<String> {
+        val current = dao.getOwnerConfig() ?: return Result.success("Reset to auto-generated QR")
+        if (current.qrImagePath.isNotBlank()) {
+            runCatching { File(current.qrImagePath).delete() }
+        }
+        dao.upsertOwnerConfig(current.copy(qrImagePath = ""))
+        return Result.success("Custom QR photo removed. Using auto-generated UPI QR.")
     }
 
     suspend fun adminChangeControlKey(newKey: String): Result<String> {

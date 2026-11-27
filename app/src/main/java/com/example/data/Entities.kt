@@ -114,6 +114,7 @@ data class OwnerConfigEntity(
     val upiId: String = "ffarena.owner@okaxis",
     val merchantName: String = "Free Fire Tournament",
     val qrSeed: String = "TIGER-ARENA-QR-001",
+    val qrImagePath: String = "",
     val adminKeySalt: String,
     val adminKeyHash: String
 )

@@ -1,0 +1,242 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Authenticated player profile and coin wallet stored in Firestore.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID matching document ID." },
+        "email": { "type": "string", "description": "Google account email." },
+        "phoneNumber": { "type": "string", "description": "10-digit player phone number." },
+        "ffUid": { "type": "string", "description": "Free Fire numeric in-game UID." },
+        "ffName": { "type": "string", "description": "Free Fire in-game display name." },
+        "walletCoins": { "type": "integer", "description": "Available coin balance (1 Coin = 1 INR)." },
+        "totalAddedCoins": { "type": "integer", "description": "Lifetime added coins." },
+        "totalWinningsCoins": { "type": "integer", "description": "Lifetime prize coins won." },
+        "profileCompleted": { "type": "boolean", "description": "Whether player completed FF UID & phone setup." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp of creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last update." }
+      },
+      "required": [
+        "userId",
+        "email",
+        "phoneNumber",
+        "ffUid",
+        "ffName",
+        "walletCoins",
+        "totalAddedCoins",
+        "totalWinningsCoins",
+        "profileCompleted",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Tournament": {
+      "title": "Tournament",
+      "description": "Free Fire solo tournament managed in-app by Admin.",
+      "type": "object",
+      "properties": {
+        "category": { "type": "string", "enum": ["BATTLE_ROYALE", "LONE_WOLF", "CRAFTLAND"] },
+        "title": { "type": "string", "description": "Tournament title." },
+        "mapName": { "type": "string", "description": "In-game map name (e.g., Bermuda, Purgatory, Iron Cage)." },
+        "entryCoins": { "type": "integer", "description": "Entry fee in coins." },
+        "perKillCoins": { "type": "integer", "description": "Reward per kill in coins." },
+        "booyahCoins": { "type": "integer", "description": "Booyah winner prize in coins." },
+        "maxPlayers": { "type": "integer", "description": "Maximum allowed players." },
+        "joinedCount": { "type": "integer", "description": "Current number of joined players." },
+        "scheduleText": { "type": "string", "description": "Scheduled match time text." },
+        "status": { "type": "string", "enum": ["UPCOMING", "LIVE", "COMPLETED"] },
+        "joiningEnabled": { "type": "boolean", "description": "Admin toggle enabling or disabling joining." },
+        "roomId": { "type": "string", "description": "Custom room ID published by admin." },
+        "roomPassword": { "type": "string", "description": "Custom room password published by admin." },
+        "roomUpdatedAt": { "type": "string", "format": "date-time", "description": "Optional server timestamp when room was published." },
+        "sortOrder": { "type": "integer", "description": "Display sort order." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp of creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of update." }
+      },
+      "required": [
+        "category",
+        "title",
+        "mapName",
+        "entryCoins",
+        "perKillCoins",
+        "booyahCoins",
+        "maxPlayers",
+        "joinedCount",
+        "scheduleText",
+        "status",
+        "joiningEnabled",
+        "roomId",
+        "roomPassword",
+        "sortOrder",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Registration": {
+      "title": "Registration",
+      "description": "Player registration for a specific tournament.",
+      "type": "object",
+      "properties": {
+        "tournamentId": { "type": "string" },
+        "userId": { "type": "string" },
+        "playerName": { "type": "string" },
+        "playerFfUid": { "type": "string" },
+        "playerPhone": { "type": "string" },
+        "paymentMethod": { "type": "string", "enum": ["WALLET", "UPI_QR"] },
+        "utrRef": { "type": "string" },
+        "joinedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "tournamentId",
+        "userId",
+        "playerName",
+        "playerFfUid",
+        "playerPhone",
+        "paymentMethod",
+        "utrRef",
+        "joinedAt"
+      ]
+    },
+    "WalletTransaction": {
+      "title": "WalletTransaction",
+      "description": "Wallet deposit, withdrawal, entry fee, prize, or refund record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "userPhone": { "type": "string" },
+        "userName": { "type": "string" },
+        "type": { "type": "string", "enum": ["ADD_COINS", "WITHDRAW", "ENTRY_FEE", "PRIZE_WON", "REFUND"] },
+        "amountCoins": { "type": "integer" },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED", "COMPLETED"] },
+        "method": { "type": "string" },
+        "details": { "type": "string" },
+        "adminNote": { "type": "string" },
+        "tournamentId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "userPhone",
+        "userName",
+        "type",
+        "amountCoins",
+        "status",
+        "method",
+        "details",
+        "adminNote",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "Broadcast or user-targeted push/inbox notification.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "tournamentId": { "type": "string" },
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "roomId": { "type": "string" },
+        "roomPassword": { "type": "string" },
+        "broadcast": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title",
+        "message",
+        "roomId",
+        "roomPassword",
+        "broadcast",
+        "createdAt"
+      ]
+    },
+    "PaymentConfig": {
+      "title": "PaymentConfig",
+      "description": "Global payment UPI ID, uploaded QR code image, and tournament joining switch.",
+      "type": "object",
+      "properties": {
+        "upiId": { "type": "string" },
+        "merchantName": { "type": "string" },
+        "qrSeed": { "type": "string" },
+        "qrImageBase64": { "type": "string" },
+        "globalJoiningEnabled": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "upiId",
+        "merchantName",
+        "qrSeed",
+        "qrImageBase64",
+        "globalJoiningEnabled",
+        "updatedAt"
+      ]
+    },
+    "AdminSecret": {
+      "title": "AdminSecret",
+      "description": "Hashed admin control password managed by admin.",
+      "type": "object",
+      "properties": {
+        "adminKeySalt": { "type": "string" },
+        "adminKeyHash": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "adminKeySalt",
+        "adminKeyHash",
+        "updatedAt"
+      ]
+    },
+    "AdminGrant": {
+      "title": "AdminGrant",
+      "description": "Explicit admin UID grant managed by bootstrapped admin.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "email",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Player profiles and coin wallets."
+    },
+    "/tournaments/{tournamentId}": {
+      "schema": { "$ref": "#/entities/Tournament" },
+      "description": "Live tournament catalog controlled from Admin Panel."
+    },
+    "/registrations/{registrationId}": {
+      "schema": { "$ref": "#/entities/Registration" },
+      "description": "Tournament slot registrations keyed as tournamentId_userId."
+    },
+    "/wallet_transactions/{txId}": {
+      "schema": { "$ref": "#/entities/WalletTransaction" },
+      "description": "Coin deposits, withdrawals, match entry fees, prizes, and refunds."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "Admin broadcast announcements, room alerts, and personal wallet alerts."
+    },
+    "/app_config/payment": {
+      "schema": { "$ref": "#/entities/PaymentConfig" },
+      "description": "Live UPI ID, Payment QR image Base64, and global tournament joining toggle."
+    },
+    "/app_config/admin_secret": {
+      "schema": { "$ref": "#/entities/AdminSecret" },
+      "description": "Admin panel control key hash."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminGrant" },
+      "description": "Additional admin UID grants."
+    }
+  }
+}

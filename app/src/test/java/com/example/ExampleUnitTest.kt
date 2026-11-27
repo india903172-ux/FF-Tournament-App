@@ -39,4 +39,20 @@ class ExampleUnitTest {
     fun `addition is correct`() {
         assertEquals(4, 2 + 2)
     }
+
+    @Test
+    fun `owner config defaults qrImagePath to empty and converters roundtrip`() {
+        val config = com.example.data.OwnerConfigEntity(
+            adminKeySalt = SecurityUtils.DEFAULT_ADMIN_KEY_SALT,
+            adminKeyHash = SecurityUtils.DEFAULT_ADMIN_KEY_HASH
+        )
+        assertEquals("", config.qrImagePath)
+        val converters = com.example.data.Converters()
+        com.example.data.TournamentCategory.entries.forEach { cat ->
+            assertEquals(cat, converters.toCategory(converters.fromCategory(cat)))
+        }
+        com.example.data.TournamentStatus.entries.forEach { status ->
+            assertEquals(status, converters.toTournamentStatus(converters.fromTournamentStatus(status)))
+        }
+    }
 }

@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
+import android.app.Activity
+import android.content.Context
+import android.util.Log
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,77 +24,93 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AdminPanelSettings
-import androidx.compose.material.icons.filled.Badge
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Phone
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.CloudSync
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
-import androidx.compose.material3.TabRowDefaults
-import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.credentials.ClearCredentialStateRequest
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
 import com.example.R
 import com.example.ui.theme.BurntOrangeContainer
 import com.example.ui.theme.CarbonSurface
 import com.example.ui.theme.CharcoalCard
+import com.example.ui.theme.DangerContainer
+import com.example.ui.theme.DangerRed
 import com.example.ui.theme.EmberOrange
 import com.example.ui.theme.FlameAmber
 import com.example.ui.theme.ObsidianBlack
 import com.example.ui.theme.SlateBorder
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+import com.google.firebase.Firebase
+import com.google.firebase.auth.GoogleAuthProvider
+import com.google.firebase.auth.auth
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
 
 @Composable
 fun AuthScreen(
-    isBusy: Boolean,
-    onLogin: (phone: String, password: String) -> Unit,
-    onSignUp: (phone: String, password: String, ffUid: String, ffName: String) -> Unit,
-    onOpenAdminPrompt: () -> Unit
+    onAuthSuccess: () -> Unit
 ) {
-    var selectedTab by remember { mutableIntStateOf(0) }
-    var phone by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var ffUid by remember { mutableStateOf("") }
-    var ffName by remember { mutableStateOf("") }
-    var passwordVisible by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val credentialManager = remember(context) { CredentialManager.create(context) }
 
-    val scrollState = rememberScrollState()
+    var isLoading by remember { mutableStateOf(false) }
+    var isCheckingAutoSignIn by remember { mutableStateOf(true) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        attemptAutoSignIn(
+            context = context,
+            credentialManager = credentialManager,
+            onAuthSuccess = {
+                isCheckingAutoSignIn = false
+                onAuthSuccess()
+            },
+            onUnauthenticated = {
+                isCheckingAutoSignIn = false
+            },
+            scope = scope
+        )
+    }
 
     Box(
         modifier = Modifier
@@ -103,22 +121,19 @@ fun AuthScreen(
                 )
             )
             .windowInsetsPadding(WindowInsets.safeDrawing),
-        contentAlignment = Alignment.TopCenter
+        contentAlignment = Alignment.Center
     ) {
         Column(
             modifier = Modifier
                 .widthIn(max = 520.dp)
-                .fillMaxSize()
-                .verticalScroll(scrollState)
-                .padding(horizontal = 20.dp, vertical = 20.dp),
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Tiger Face Gaming Logo
             Box(
                 modifier = Modifier
-                    .size(104.dp)
+                    .size(110.dp)
                     .clip(CircleShape)
                     .background(ObsidianBlack)
                     .border(
@@ -133,12 +148,12 @@ fun AuthScreen(
                     contentDescription = "Tiger Gaming Logo",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .size(98.dp)
+                        .size(102.dp)
                         .clip(CircleShape)
                 )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(18.dp))
 
             Text(
                 text = "FREE FIRE TOURNAMENT",
@@ -147,15 +162,15 @@ fun AuthScreen(
                 color = TextPrimary,
                 textAlign = TextAlign.Center
             )
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "SOLO ARENA  •  1 COIN = ₹1  •  INSTANT ROOM ALERTS",
+                text = "LIVE SOLO ARENA  •  1 COIN = ₹1  •  INSTANT CLOUD UPDATES",
                 style = MaterialTheme.typography.labelMedium,
                 color = FlameAmber,
                 textAlign = TextAlign.Center
             )
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(26.dp))
 
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -163,158 +178,82 @@ fun AuthScreen(
                 shape = RoundedCornerShape(20.dp),
                 border = androidx.compose.foundation.BorderStroke(1.dp, SlateBorder)
             ) {
-                Column(modifier = Modifier.padding(18.dp)) {
-                    TabRow(
-                        selectedTabIndex = selectedTab,
-                        containerColor = ObsidianBlack,
-                        contentColor = EmberOrange,
-                        indicator = { tabPositions ->
-                            TabRowDefaults.SecondaryIndicator(
-                                modifier = Modifier.tabIndicatorOffset(tabPositions[selectedTab]),
-                                color = EmberOrange
-                            )
-                        },
-                        modifier = Modifier.clip(RoundedCornerShape(12.dp))
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = "ENTER THE ARENA",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimary
+                    )
+                    Text(
+                        text = "Sign in with Google to sync your Free Fire UID, coin wallet, joined matches, and live Room ID alerts across devices.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextSecondary,
+                        textAlign = TextAlign.Center
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Tab(
-                            selected = selectedTab == 0,
-                            onClick = { selectedTab = 0 },
-                            text = {
-                                Text(
-                                    "LOGIN",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = if (selectedTab == 0) EmberOrange else TextSecondary
-                                )
-                            },
-                            modifier = Modifier.testTag("tab_login")
+                        FeatureChipCard(
+                            icon = Icons.Filled.CloudSync,
+                            label = "Live Tournaments",
+                            modifier = Modifier.weight(1f)
                         )
-                        Tab(
-                            selected = selectedTab == 1,
-                            onClick = { selectedTab = 1 },
-                            text = {
-                                Text(
-                                    "CREATE ACCOUNT",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = if (selectedTab == 1) EmberOrange else TextSecondary
-                                )
-                            },
-                            modifier = Modifier.testTag("tab_signup")
+                        FeatureChipCard(
+                            icon = Icons.Filled.EmojiEvents,
+                            label = "Instant Prizes",
+                            modifier = Modifier.weight(1f)
+                        )
+                        FeatureChipCard(
+                            icon = Icons.Filled.VerifiedUser,
+                            label = "QR & UPI Sync",
+                            modifier = Modifier.weight(1f)
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(18.dp))
-
-                    val fieldColors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = EmberOrange,
-                        unfocusedBorderColor = SlateBorder,
-                        focusedLabelColor = EmberOrange,
-                        cursorColor = EmberOrange
-                    )
-
-                    OutlinedTextField(
-                        value = phone,
-                        onValueChange = { input ->
-                            phone = input.filter { it.isDigit() }.take(10)
-                        },
-                        label = { Text("Phone Number (10 digits)") },
-                        leadingIcon = {
-                            Icon(Icons.Filled.Phone, contentDescription = null, tint = EmberOrange)
-                        },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                        colors = fieldColors,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("auth_phone_input")
-                    )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    OutlinedTextField(
-                        value = password,
-                        onValueChange = { password = it },
-                        label = { Text("Password") },
-                        leadingIcon = {
-                            Icon(Icons.Filled.Lock, contentDescription = null, tint = EmberOrange)
-                        },
-                        trailingIcon = {
-                            IconButton(onClick = { passwordVisible = !passwordVisible }) {
-                                Icon(
-                                    imageVector = if (passwordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                                    contentDescription = "Toggle password"
-                                )
-                            }
-                        },
-                        singleLine = true,
-                        visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                        colors = fieldColors,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("auth_password_input")
-                    )
-
-                    AnimatedVisibility(visible = selectedTab == 1) {
-                        Column {
-                            Spacer(modifier = Modifier.height(12.dp))
-                            OutlinedTextField(
-                                value = ffUid,
-                                onValueChange = { input ->
-                                    ffUid = input.filter { it.isDigit() }.take(14)
-                                },
-                                label = { Text("FF UID (Free Fire Numeric ID)") },
-                                leadingIcon = {
-                                    Icon(Icons.Filled.Badge, contentDescription = null, tint = EmberOrange)
-                                },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                colors = fieldColors,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("auth_ff_uid_input")
+                    if (errorMessage != null) {
+                        Surface(
+                            color = DangerContainer,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = errorMessage!!,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = DangerRed,
+                                modifier = Modifier.padding(12.dp)
                             )
-
-                            Spacer(modifier = Modifier.height(12.dp))
-                            OutlinedTextField(
-                                value = ffName,
-                                onValueChange = { ffName = it },
-                                label = { Text("Free Fire Name (In-Game Name)") },
-                                leadingIcon = {
-                                    Icon(Icons.Filled.Person, contentDescription = null, tint = EmberOrange)
-                                },
-                                singleLine = true,
-                                colors = fieldColors,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("auth_ff_name_input")
-                            )
-
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Surface(
-                                color = BurntOrangeContainer,
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(
-                                    text = "Direct signup — No OTP, No Email, No Google. One account per phone number. Starts with 0 Coins.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = FlameAmber,
-                                    modifier = Modifier.padding(10.dp)
-                                )
-                            }
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(20.dp))
-
                     Button(
                         onClick = {
-                            if (selectedTab == 0) {
-                                onLogin(phone, password)
-                            } else {
-                                onSignUp(phone, password, ffUid, ffName)
-                            }
+                            errorMessage = null
+                            isLoading = true
+                            onGoogleSignInClicked(
+                                context = context,
+                                credentialManager = credentialManager,
+                                onAuthSuccess = {
+                                    isLoading = false
+                                    onAuthSuccess()
+                                },
+                                onAuthError = { msg ->
+                                    isLoading = false
+                                    errorMessage = msg
+                                },
+                                scope = scope,
+                                onAuthCancelled = {
+                                    isLoading = false
+                                }
+                            )
                         },
-                        enabled = !isBusy,
+                        enabled = !isLoading && !isCheckingAutoSignIn,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = EmberOrange,
                             contentColor = ObsidianBlack
@@ -322,19 +261,24 @@ fun AuthScreen(
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(52.dp)
+                            .height(54.dp)
                             .minimumInteractiveComponentSize()
-                            .testTag("auth_submit_button")
+                            .testTag("google_sign_in_button")
                     ) {
-                        if (isBusy) {
+                        if (isLoading || isCheckingAutoSignIn) {
                             CircularProgressIndicator(
                                 color = ObsidianBlack,
                                 modifier = Modifier.size(22.dp),
-                                strokeWidth = 2.dp
+                                strokeWidth = 2.5.dp
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = if (isCheckingAutoSignIn) "CHECKING SESSION..." else "SIGNING IN...",
+                                fontWeight = FontWeight.Bold
                             )
                         } else {
                             Text(
-                                text = if (selectedTab == 0) "ENTER ARENA" else "CREATE ACCOUNT",
+                                text = "SIGN IN WITH GOOGLE",
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold
                             )
@@ -342,31 +286,138 @@ fun AuthScreen(
                     }
                 }
             }
+        }
+    }
+}
 
-            Spacer(modifier = Modifier.height(20.dp))
+@Composable
+private fun FeatureChipCard(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        color = BurntOrangeContainer.copy(alpha = 0.65f),
+        shape = RoundedCornerShape(12.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = FlameAmber,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = TextPrimary,
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+}
 
-            OutlinedButton(
-                onClick = onOpenAdminPrompt,
-                shape = RoundedCornerShape(12.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, SlateBorder),
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("auth_admin_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.AdminPanelSettings,
-                    contentDescription = "Admin Panel",
-                    tint = FlameAmber
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "Admin Panel Control",
-                    color = TextSecondary,
-                    style = MaterialTheme.typography.labelLarge
-                )
+fun attemptAutoSignIn(
+    context: Context,
+    credentialManager: CredentialManager,
+    onAuthSuccess: () -> Unit,
+    onUnauthenticated: () -> Unit,
+    scope: CoroutineScope
+) {
+    if (Firebase.auth.currentUser != null) {
+        onAuthSuccess()
+        return
+    }
+    val clientId = try {
+        context.getString(R.string.default_web_client_id)
+    } catch (_: Exception) {
+        onUnauthenticated()
+        return
+    }
+    val googleIdOption = GetGoogleIdOption.Builder()
+        .setFilterByAuthorizedAccounts(true)
+        .setServerClientId(clientId)
+        .setAutoSelectEnabled(true)
+        .build()
+    val request = GetCredentialRequest.Builder()
+        .addCredentialOption(googleIdOption)
+        .build()
+    scope.launch {
+        try {
+            val cred = credentialManager.getCredential(context, request).credential
+            if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+                val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
+                Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
+                onAuthSuccess()
+            } else {
+                onUnauthenticated()
             }
+        } catch (_: Exception) {
+            onUnauthenticated()
+        }
+    }
+}
 
-            Spacer(modifier = Modifier.height(16.dp))
+fun onGoogleSignInClicked(
+    context: Context,
+    credentialManager: CredentialManager,
+    onAuthSuccess: () -> Unit,
+    onAuthError: (String) -> Unit,
+    scope: CoroutineScope,
+    onAuthCancelled: () -> Unit = {}
+) {
+    val clientId = try {
+        context.getString(R.string.default_web_client_id)
+    } catch (_: Exception) {
+        onAuthError("Google Sign-In configuration missing: default_web_client_id not found")
+        return
+    }
+    val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
+    val request = GetCredentialRequest.Builder()
+        .addCredentialOption(signInOption)
+        .build()
+    scope.launch {
+        try {
+            val activity = context as? Activity
+                ?: throw IllegalStateException("Activity context required for Google Sign-In")
+            val cred = credentialManager.getCredential(activity, request).credential
+            if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+                val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
+                Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
+                onAuthSuccess()
+            } else {
+                onAuthError("Unexpected credential type")
+            }
+        } catch (e: GetCredentialCancellationException) {
+            Log.w("Auth", "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
+            onAuthCancelled()
+        } catch (e: Exception) {
+            Log.e("Auth", "Google Sign-In failed", e)
+            onAuthError(e.localizedMessage ?: "Sign in failed")
+        }
+    }
+}
+
+fun signOutFromFirebase(
+    credentialManager: CredentialManager,
+    scope: CoroutineScope,
+    onSignOutComplete: () -> Unit = {}
+) {
+    scope.launch {
+        withContext(NonCancellable) {
+            try {
+                credentialManager.clearCredentialState(ClearCredentialStateRequest())
+            } catch (e: Exception) {
+                Log.w("Auth", "Failed to clear credential state: ${e.message}")
+            } finally {
+                Firebase.auth.signOut()
+                onSignOutComplete()
+            }
         }
     }
 }

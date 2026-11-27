@@ -32,8 +32,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.data.AppNotificationEntity
+import com.example.data.AppNotification
 import com.example.data.TournamentUiModel
+import com.example.data.toEpochMillis
 import com.example.ui.components.CopyableFieldRow
 import com.example.ui.components.StatusBadge
 import com.example.ui.theme.BurntOrangeContainer
@@ -53,13 +54,13 @@ import java.util.Locale
 @Composable
 fun MyMatchesScreen(
     joinedTournaments: List<TournamentUiModel>,
-    notifications: List<AppNotificationEntity>,
-    onMarkNotificationsRead: () -> Unit,
+    notifications: List<AppNotification>,
+    onMarkNotificationsRead: (List<AppNotification>) -> Unit,
     onBrowseTournaments: () -> Unit
 ) {
-    LaunchedEffect(notifications.any { !it.isRead }) {
-        if (notifications.any { !it.isRead }) {
-            onMarkNotificationsRead()
+    LaunchedEffect(notifications.any { !it.hasRead }) {
+        if (notifications.any { !it.hasRead }) {
+            onMarkNotificationsRead(notifications)
         }
     }
 
@@ -82,7 +83,7 @@ fun MyMatchesScreen(
                     color = TextPrimary
                 )
                 Text(
-                    text = "Room ID & Password appear here and in your phone notification panel as soon as Admin publishes them.",
+                    text = "Room ID & Password appear here and in your notifications as soon as Admin publishes them.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextSecondary
                 )
@@ -188,7 +189,7 @@ fun MyMatchesScreen(
                             )
                             Spacer(modifier = Modifier.width(12.dp))
                             Text(
-                                text = "No notifications yet. Admin Room ID & Password alerts will show here and in your phone tray.",
+                                text = "No notifications yet. Admin Room ID & Password alerts will show here.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = TextSecondary
                             )
@@ -205,7 +206,7 @@ fun MyMatchesScreen(
 }
 
 @Composable
-private fun NotificationItemCard(notif: AppNotificationEntity) {
+private fun NotificationItemCard(notif: AppNotification) {
     val formatter = SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault())
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -256,7 +257,7 @@ private fun NotificationItemCard(notif: AppNotificationEntity) {
                 )
             }
             Text(
-                text = formatter.format(Date(notif.createdAt)),
+                text = formatter.format(Date(notif.createdAt.toEpochMillis())),
                 style = MaterialTheme.typography.labelSmall,
                 color = TextMuted
             )

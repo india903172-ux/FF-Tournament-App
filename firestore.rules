@@ -1,0 +1,325 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        ('email_verified' in request.auth.token &&
+         'email' in request.auth.token &&
+         request.auth.token.email_verified == true &&
+         request.auth.token.email == 'india903172@gmail.com') ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidUser(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.email is string && data.email.size() <= 200 &&
+             data.phoneNumber is string && data.phoneNumber.size() <= 20 &&
+             data.ffUid is string && data.ffUid.size() <= 30 &&
+             data.ffName is string && data.ffName.size() >= 1 && data.ffName.size() <= 50 &&
+             data.walletCoins is int && data.walletCoins >= 0 && data.walletCoins <= 10000000 &&
+             data.totalAddedCoins is int && data.totalAddedCoins >= 0 && data.totalAddedCoins <= 10000000 &&
+             data.totalWinningsCoins is int && data.totalWinningsCoins >= 0 && data.totalWinningsCoins <= 10000000 &&
+             data.profileCompleted is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTournament(data) {
+      return data.category in ['BATTLE_ROYALE', 'LONE_WOLF', 'CRAFTLAND'] &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 80 &&
+             data.mapName is string && data.mapName.size() >= 2 && data.mapName.size() <= 40 &&
+             data.entryCoins is int && data.entryCoins >= 0 && data.entryCoins <= 100000 &&
+             data.perKillCoins is int && data.perKillCoins >= 0 && data.perKillCoins <= 100000 &&
+             data.booyahCoins is int && data.booyahCoins >= 0 && data.booyahCoins <= 1000000 &&
+             data.maxPlayers is int && data.maxPlayers >= 2 && data.maxPlayers <= 100 &&
+             data.joinedCount is int && data.joinedCount >= 0 && data.joinedCount <= data.maxPlayers &&
+             data.scheduleText is string && data.scheduleText.size() >= 2 && data.scheduleText.size() <= 60 &&
+             data.status in ['UPCOMING', 'LIVE', 'COMPLETED'] &&
+             data.joiningEnabled is bool &&
+             data.roomId is string && data.roomId.size() <= 40 &&
+             data.roomPassword is string && data.roomPassword.size() <= 40 &&
+             (!('roomUpdatedAt' in data) || data.roomUpdatedAt == null || isValidTimestamp(data.roomUpdatedAt)) &&
+             data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 10000 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidRegistration(data) {
+      return data.tournamentId is string && isValidId(data.tournamentId) &&
+             data.userId is string && isValidId(data.userId) &&
+             data.playerName is string && data.playerName.size() >= 1 && data.playerName.size() <= 50 &&
+             data.playerFfUid is string && data.playerFfUid.size() >= 1 && data.playerFfUid.size() <= 30 &&
+             data.playerPhone is string && data.playerPhone.size() <= 20 &&
+             data.paymentMethod in ['WALLET', 'UPI_QR'] &&
+             data.utrRef is string && data.utrRef.size() <= 60 &&
+             isValidTimestamp(data.joinedAt);
+    }
+
+    function isValidTransaction(data) {
+      return data.userId is string && isValidId(data.userId) &&
+             data.userPhone is string && data.userPhone.size() <= 20 &&
+             data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 50 &&
+             data.type in ['ADD_COINS', 'WITHDRAW', 'ENTRY_FEE', 'PRIZE_WON', 'REFUND'] &&
+             data.amountCoins is int && data.amountCoins >= 1 && data.amountCoins <= 1000000 &&
+             data.status in ['PENDING', 'APPROVED', 'REJECTED', 'COMPLETED'] &&
+             data.method is string && data.method.size() >= 1 && data.method.size() <= 60 &&
+             data.details is string && data.details.size() <= 250 &&
+             data.adminNote is string && data.adminNote.size() <= 250 &&
+             (!('tournamentId' in data) || (data.tournamentId is string && data.tournamentId.size() <= 128)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidNotification(data) {
+      return (!('userId' in data) || (data.userId is string && isValidId(data.userId))) &&
+             (!('tournamentId' in data) || (data.tournamentId is string && data.tournamentId.size() <= 128)) &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.message is string && data.message.size() >= 1 && data.message.size() <= 500 &&
+             data.roomId is string && data.roomId.size() <= 40 &&
+             data.roomPassword is string && data.roomPassword.size() <= 40 &&
+             data.broadcast is bool &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidPaymentConfig(data) {
+      return data.upiId is string && data.upiId.size() >= 3 && data.upiId.size() <= 100 &&
+             data.merchantName is string && data.merchantName.size() >= 1 && data.merchantName.size() <= 80 &&
+             data.qrSeed is string && data.qrSeed.size() <= 100 &&
+             data.qrImageBase64 is string && data.qrImageBase64.size() <= 350000 &&
+             data.globalJoiningEnabled is bool &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAdminSecret(data) {
+      return data.adminKeySalt is string && data.adminKeySalt.size() >= 4 && data.adminKeySalt.size() <= 64 &&
+             data.adminKeyHash is string && data.adminKeyHash.size() == 64 &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAdminDoc(data) {
+      return data.uid is string && isValidId(data.uid) &&
+             data.email is string && data.email.size() <= 200 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    // Users: strict owner/admin read isolation; users cannot self-credit coins
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().walletCoins == 0 &&
+                       incoming().totalAddedCoins == 0 &&
+                       incoming().totalWinningsCoins == 0 &&
+                       incoming().keys().hasAll(['userId', 'email', 'phoneNumber', 'ffUid', 'ffName', 'walletCoins', 'totalAddedCoins', 'totalWinningsCoins', 'profileCompleted', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'email', 'phoneNumber', 'ffUid', 'ffName', 'walletCoins', 'totalAddedCoins', 'totalWinningsCoins', 'profileCompleted', 'createdAt', 'updatedAt']) &&
+                       isValidUser(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUser(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         isAdmin() ||
+                         (
+                           request.auth.uid == userId &&
+                           incoming().walletCoins == existing().walletCoins &&
+                           incoming().totalAddedCoins == existing().totalAddedCoins &&
+                           incoming().totalWinningsCoins == existing().totalWinningsCoins &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['email', 'phoneNumber', 'ffUid', 'ffName', 'profileCompleted', 'updatedAt'])
+                         ) ||
+                         (
+                           request.auth.uid == userId &&
+                           incoming().walletCoins < existing().walletCoins &&
+                           incoming().walletCoins >= 0 &&
+                           incoming().totalAddedCoins == existing().totalAddedCoins &&
+                           incoming().totalWinningsCoins == existing().totalWinningsCoins &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['walletCoins', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // Tournaments: readable by signed-in users, managed by Admin; players can atomically increment joinedCount on registration
+    match /tournaments/{tournamentId} {
+      allow get: if isSignedIn() && isValidId(tournamentId);
+      allow list: if isSignedIn();
+
+      allow create: if isAdmin() &&
+                       isValidId(tournamentId) &&
+                       incoming().keys().hasAll(['category', 'title', 'mapName', 'entryCoins', 'perKillCoins', 'booyahCoins', 'maxPlayers', 'joinedCount', 'scheduleText', 'status', 'joiningEnabled', 'roomId', 'roomPassword', 'sortOrder', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['category', 'title', 'mapName', 'entryCoins', 'perKillCoins', 'booyahCoins', 'maxPlayers', 'joinedCount', 'scheduleText', 'status', 'joiningEnabled', 'roomId', 'roomPassword', 'roomUpdatedAt', 'sortOrder', 'createdAt', 'updatedAt']) &&
+                       isValidTournament(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(tournamentId) &&
+                       isValidTournament(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         isAdmin() ||
+                         (
+                           existing().joiningEnabled == true &&
+                           existing().status != 'COMPLETED' &&
+                           incoming().joinedCount == existing().joinedCount + 1 &&
+                           incoming().joinedCount <= existing().maxPlayers &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['joinedCount', 'updatedAt']) &&
+                           existsAfter(/databases/$(database)/documents/registrations/$(tournamentId + '_' + request.auth.uid))
+                         )
+                       );
+
+      allow delete: if isAdmin() && isValidId(tournamentId);
+    }
+
+    // Registrations: scoped to owner or admin; creation gated by tournament & global joining flags
+    match /registrations/{registrationId} {
+      allow get: if isSignedIn() && isValidId(registrationId) && (resource.data.userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(registrationId) &&
+                       registrationId == incoming().tournamentId + '_' + request.auth.uid &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['tournamentId', 'userId', 'playerName', 'playerFfUid', 'playerPhone', 'paymentMethod', 'utrRef', 'joinedAt']) &&
+                       incoming().keys().hasOnly(['tournamentId', 'userId', 'playerName', 'playerFfUid', 'playerPhone', 'paymentMethod', 'utrRef', 'joinedAt']) &&
+                       isValidRegistration(incoming()) &&
+                       exists(/databases/$(database)/documents/tournaments/$(incoming().tournamentId)) &&
+                       get(/databases/$(database)/documents/tournaments/$(incoming().tournamentId)).data.joiningEnabled == true &&
+                       get(/databases/$(database)/documents/tournaments/$(incoming().tournamentId)).data.status != 'COMPLETED' &&
+                       (!exists(/databases/$(database)/documents/app_config/payment) || get(/databases/$(database)/documents/app_config/payment).data.globalJoiningEnabled == true);
+
+      allow update: if isAdmin() &&
+                       isValidId(registrationId) &&
+                       isValidRegistration(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().joinedAt == existing().joinedAt;
+
+      allow delete: if isAdmin() && isValidId(registrationId);
+    }
+
+    // Wallet transactions: owner or admin read; only admin can approve/reject/refund/award
+    match /wallet_transactions/{txId} {
+      allow get: if isSignedIn() && isValidId(txId) && (resource.data.userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(txId) &&
+                       incoming().keys().hasAll(['userId', 'userPhone', 'userName', 'type', 'amountCoins', 'status', 'method', 'details', 'adminNote', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'userPhone', 'userName', 'type', 'amountCoins', 'status', 'method', 'details', 'adminNote', 'tournamentId', 'createdAt', 'updatedAt']) &&
+                       isValidTransaction(incoming()) &&
+                       (
+                         isAdmin() ||
+                         (
+                           incoming().userId == request.auth.uid &&
+                           (
+                             (incoming().type in ['ADD_COINS', 'WITHDRAW'] && incoming().status == 'PENDING') ||
+                             (incoming().type == 'ENTRY_FEE' && incoming().status == 'COMPLETED')
+                           )
+                         )
+                       );
+
+      allow update: if isAdmin() &&
+                       isValidId(txId) &&
+                       isValidTransaction(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       existing().status == 'PENDING' &&
+                       incoming().status in ['APPROVED', 'REJECTED'];
+
+      allow delete: if isAdmin() && isValidId(txId);
+    }
+
+    // Notifications: broadcast or user-scoped reads; admin writes
+    match /notifications/{notificationId} {
+      allow get: if isSignedIn() && isValidId(notificationId) && (resource.data.broadcast == true || resource.data.userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.broadcast == true || resource.data.userId == request.auth.uid || isAdmin());
+
+      allow create: if isAdmin() &&
+                       isValidId(notificationId) &&
+                       incoming().keys().hasAll(['title', 'message', 'roomId', 'roomPassword', 'broadcast', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'tournamentId', 'title', 'message', 'roomId', 'roomPassword', 'broadcast', 'createdAt']) &&
+                       isValidNotification(incoming());
+
+      allow update: if isAdmin() &&
+                       isValidId(notificationId) &&
+                       isValidNotification(incoming()) &&
+                       incoming().createdAt == existing().createdAt;
+
+      allow delete: if isAdmin() && isValidId(notificationId);
+    }
+
+    // Live payment & joining config (payment readable by signed-in users; admin_secret admin-only)
+    match /app_config/{configId} {
+      allow get: if isSignedIn() && (
+        configId == 'payment' ||
+        (configId == 'admin_secret' && isAdmin())
+      );
+      allow list: if false;
+
+      allow create, update: if isAdmin() && (
+        (
+          configId == 'payment' &&
+          incoming().keys().hasAll(['upiId', 'merchantName', 'qrSeed', 'qrImageBase64', 'globalJoiningEnabled', 'updatedAt']) &&
+          incoming().keys().hasOnly(['upiId', 'merchantName', 'qrSeed', 'qrImageBase64', 'globalJoiningEnabled', 'updatedAt']) &&
+          isValidPaymentConfig(incoming())
+        ) ||
+        (
+          configId == 'admin_secret' &&
+          incoming().keys().hasAll(['adminKeySalt', 'adminKeyHash', 'updatedAt']) &&
+          incoming().keys().hasOnly(['adminKeySalt', 'adminKeyHash', 'updatedAt']) &&
+          isValidAdminSecret(incoming())
+        )
+      );
+
+      allow delete: if false;
+    }
+
+    // Explicit admin grants managed by bootstrapped admin
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() &&
+                       isValidId(uid) &&
+                       incoming().uid == uid &&
+                       incoming().keys().hasAll(['uid', 'email', 'createdAt']) &&
+                       incoming().keys().hasOnly(['uid', 'email', 'createdAt']) &&
+                       isValidAdminDoc(incoming());
+      allow update: if isAdmin() &&
+                       isValidId(uid) &&
+                       incoming().uid == existing().uid &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidAdminDoc(incoming());
+      allow delete: if isAdmin() && isValidId(uid);
+    }
+  }
+}

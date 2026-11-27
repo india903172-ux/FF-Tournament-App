@@ -430,9 +430,15 @@ private fun AddCoinsSheetContent(
             color = TextSecondary
         )
 
+        val hasCustomQr = !ownerConfig?.qrImagePath.isNullOrBlank()
         QrCodeCard(
             payload = qrPayload,
-            subtitle = "QR CODE ($seed) • Owner Editable"
+            subtitle = if (hasCustomQr) {
+                "OWNER QR • $merchant"
+            } else {
+                "QR CODE ($seed) • Owner Editable"
+            },
+            qrImagePath = ownerConfig?.qrImagePath.orEmpty()
         )
 
         CopyableFieldRow(
