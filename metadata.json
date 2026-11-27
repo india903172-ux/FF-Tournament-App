@@ -1,0 +1,8 @@
+{
+  "name": "Remix Free Fire Tournament",
+  "description": "Solo Free Fire tournament arena with coin wallet, Battle Royale, Lone Wolf, and Craftland matches, offline room notifications, and admin panel control.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

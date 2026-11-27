@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Free Fire Tournament</string>
+    <string name="notification_channel_name">Tournament Room Alerts</string>
+    <string name="notification_channel_desc">Instant Room ID and Password alerts from tournament admins</string>
+</resources>
